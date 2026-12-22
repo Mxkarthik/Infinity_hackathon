@@ -30,7 +30,7 @@ export function VerifiedDemandPopup({
     <div
       role="dialog"
       aria-label={`Verified demand for ${region.regionName}`}
-      className="absolute top-14 left-3 z-20 w-[308px] max-w-[calc(100%-24px)] rounded-[18px] border border-white/85 bg-white/88 p-3.5 text-xs text-[#16343A] shadow-[0_14px_34px_rgba(15,49,58,0.14)] backdrop-blur-[20px]"
+      className="absolute top-3 left-3 z-20 w-[308px] max-w-[calc(100%-24px)] rounded-[18px] border border-white/85 bg-white/88 p-3.5 text-xs text-[#16343A] shadow-[0_14px_34px_rgba(15,49,58,0.14)] backdrop-blur-[20px]"
     >
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">

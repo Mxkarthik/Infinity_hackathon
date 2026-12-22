@@ -1,12 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Activity, PanelRightOpen, Radio, Sparkles } from 'lucide-react';
-import {
-  DEFAULT_OVERVIEW_CENTER,
-  DEFAULT_OVERVIEW_ZOOM,
-  MapView,
-  REGION_DEFINITIONS,
-} from '@/components/map';
+import { Activity, PanelRightOpen } from 'lucide-react';
+import { MapView } from '@/components/map';
 import {
   PAN_INDIA_CENTER,
   PAN_INDIA_REGION_DEFINITIONS,
@@ -24,12 +19,7 @@ import {
   buildNationwideMacroSummaries,
   buildNationwideSimulationSummaries,
   nationwideDemandToGeoJson,
-  type DemandMapMode,
 } from '@/features/freight-demand/demandNationwide';
-import {
-  buildVerifiedDemandPipeline,
-  verifiedDemandToGeoJson,
-} from '@/features/freight-demand/demandPipeline';
 import { formatPickupWindow } from '@/utils';
 import type { FreightOpportunity } from '@/types';
 
@@ -41,7 +31,6 @@ export function FreightDemand() {
   const navigate = useNavigate();
   const [explorerWidthPx, setExplorerWidthPx] = useState(0);
   const [isRegionalPanelOpen, setIsRegionalPanelOpen] = useState(true);
-  const [demandMapMode, setDemandMapMode] = useState<DemandMapMode>('simulation');
   const [demandPopupDismissedRegion, setDemandPopupDismissedRegion] = useState<string | null>(
     null,
   );
@@ -77,48 +66,26 @@ export function FreightDemand() {
     resetFilters,
     toggleLayerVisibility,
     saveShipmentForPlanning,
-  } = useFreightData(demandMapMode === 'simulation' ? 'india' : 'pilot');
-
-  const demandAudit = useMemo(
-    () => buildVerifiedDemandPipeline(filteredOpportunities),
-    [filteredOpportunities],
-  );
-
-  const verifiedDemandGeoJson = useMemo(
-    () => verifiedDemandToGeoJson(demandAudit.regions),
-    [demandAudit.regions],
-  );
+  } = useFreightData('india');
 
   const nationwideGeoJson = useMemo(() => nationwideDemandToGeoJson(), []);
   const nationwideCitySummaries = useMemo(() => buildNationwideSimulationSummaries(), []);
   const nationwideMacroSummaries = useMemo(() => buildNationwideMacroSummaries(), []);
 
-  const activeDemandGeoJson =
-    demandMapMode === 'simulation' ? nationwideGeoJson : verifiedDemandGeoJson;
-
   const activeDemandPopupRegion = useMemo(() => {
     if (selectedFreight || selectedRegion === 'all') return null;
     if (demandPopupDismissedRegion === selectedRegion) return null;
-    if (demandMapMode === 'simulation') {
-      return (
-        nationwideCitySummaries.find((r) => r.regionName === selectedRegion) ??
-        nationwideMacroSummaries.find((r) => r.regionName === selectedRegion) ??
-        null
-      );
-    }
     return (
-      demandAudit.regions.find(
-        (r) => r.regionName === selectedRegion && r.eligibleActiveTonnes > 0,
-      ) ?? null
+      nationwideCitySummaries.find((r) => r.regionName === selectedRegion) ??
+      nationwideMacroSummaries.find((r) => r.regionName === selectedRegion) ??
+      null
     );
   }, [
     selectedFreight,
     selectedRegion,
     demandPopupDismissedRegion,
-    demandMapMode,
     nationwideCitySummaries,
     nationwideMacroSummaries,
-    demandAudit.regions,
   ]);
 
   const handlePlanShipment = useCallback(
@@ -160,8 +127,8 @@ export function FreightDemand() {
       >
         <div className="relative h-[560px] w-full overflow-hidden rounded-[22px] lg:h-[calc(100vh-250px)] lg:min-h-[580px] lg:max-h-[650px]">
           <MapView
-            initialCenter={demandMapMode === 'simulation' ? PAN_INDIA_CENTER : DEFAULT_OVERVIEW_CENTER}
-            initialZoom={demandMapMode === 'simulation' ? PAN_INDIA_ZOOM : DEFAULT_OVERVIEW_ZOOM}
+            initialCenter={PAN_INDIA_CENTER}
+            initialZoom={PAN_INDIA_ZOOM}
             cameraPadding={
               isExplorerOpen && explorerWidthPx > 0
                 ? { top: 44, right: rightInsetPx, bottom: 96, left: 48 }
@@ -170,9 +137,9 @@ export function FreightDemand() {
             rightOverlayOffsetPx={rightInsetPx}
             rightDockOffsetPx={rightInsetPx}
             freightGeoJson={freightGeoJson}
-            demandGeoJson={activeDemandGeoJson}
-            demandVariant={demandMapMode === 'simulation' ? 'nationwide' : 'verified'}
-            searchableRegions={demandMapMode === 'simulation'}
+            demandGeoJson={nationwideGeoJson}
+            demandVariant="nationwide"
+            searchableRegions
             selectedDestinationGeoJson={selectedDestinationGeoJson}
             selectedFreightId={selectedFreightId}
             selectedFreightDetails={
@@ -202,7 +169,7 @@ export function FreightDemand() {
             }}
             layerVisibility={layerVisibility}
             focusTarget={focusTarget}
-            regions={demandMapMode === 'simulation' ? PAN_INDIA_REGION_DEFINITIONS : REGION_DEFINITIONS}
+            regions={PAN_INDIA_REGION_DEFINITIONS}
             selectedRegion={selectedRegion}
             onSelectFreight={(id) => selectFreight(id, false)}
             onSelectDemandRegion={handleSelectDemandRegion}
@@ -211,47 +178,6 @@ export function FreightDemand() {
             onResetViewport={requestResetViewport}
             className="h-full min-h-0 rounded-[22px]"
           />
-
-          {/* Data Mode Switcher: Live Demand vs Simulation & Forecast */}
-          <div
-            role="group"
-            aria-label="Demand map data mode"
-            className="absolute top-3 left-3 z-20 inline-flex items-center gap-1 rounded-full border border-white/85 bg-white/85 p-1 shadow-[0_8px_22px_rgba(15,49,58,0.12)] backdrop-blur-md"
-          >
-            <button
-              type="button"
-              onClick={() => {
-                setDemandMapMode('live');
-                setDemandPopupDismissedRegion(null);
-              }}
-              aria-pressed={demandMapMode === 'live'}
-              className={
-                demandMapMode === 'live'
-                  ? 'inline-flex items-center gap-1.5 rounded-full bg-[#087E74] px-3 py-1 text-[11px] font-semibold text-white shadow-xs'
-                  : 'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium text-[#16343A] hover:bg-white/80'
-              }
-            >
-              <Radio className="h-3 w-3" aria-hidden="true" />
-              Live Demand
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setDemandMapMode('simulation');
-                setDemandPopupDismissedRegion(null);
-                requestResetViewport();
-              }}
-              aria-pressed={demandMapMode === 'simulation'}
-              className={
-                demandMapMode === 'simulation'
-                  ? 'inline-flex items-center gap-1.5 rounded-full bg-[#087E74] px-3 py-1 text-[11px] font-semibold text-white shadow-xs'
-                  : 'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium text-[#16343A] hover:bg-white/80'
-              }
-            >
-              <Sparkles className="h-3 w-3" aria-hidden="true" />
-              Simulation &amp; Forecast
-            </button>
-          </div>
 
           <FloatingFreightExplorer
             allOpportunities={opportunities}

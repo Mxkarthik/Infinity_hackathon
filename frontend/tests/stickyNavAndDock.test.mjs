@@ -29,7 +29,7 @@ try {
   console.log('Running sticky horizontal nav & MapControlDock tests...');
 
   // 1. Active navigation highlighting (incl. Fleet Planning parent workflow on /simulation & /return-journey)
-  assert.equal(isNavItemActive('overview', '/'), true);
+  assert.equal(isNavItemActive('overview', '/dashboard'), true);
   assert.equal(isNavItemActive('overview', '/freight-demand'), false);
   assert.equal(isNavItemActive('freight-demand', '/freight-demand'), true);
   assert.equal(isNavItemActive('fleet-planning', '/fleet-planning'), true);
