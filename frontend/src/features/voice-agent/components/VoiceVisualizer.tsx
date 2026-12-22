@@ -214,7 +214,7 @@ export function VoiceVisualizer({
       {/* Heading, real state text, and optional live recording timer */}
       <div className="mt-2.5 text-center">
         <h3 className="text-lg font-semibold tracking-tight text-[var(--text-primary)]">
-          AI Advisor
+          Fleet AI Advisor
         </h3>
 
         <div

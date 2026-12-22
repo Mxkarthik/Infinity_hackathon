@@ -125,7 +125,7 @@ export function ConversationTranscript({
             className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-subtle)] px-3.5 py-3"
           >
             <div className="mb-1 flex items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
-              <span className="font-medium">AI Advisor</span>
+              <span className="font-medium">Fleet AI Advisor</span>
               <span className="text-[10px] text-[var(--text-subtle)]">
                 {formatTime(message.timestampIso)}
               </span>

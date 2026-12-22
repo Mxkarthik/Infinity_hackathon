@@ -19,7 +19,7 @@ import { VoiceControls, VoiceTextInput } from './VoiceControls';
 import { VoiceVisualizer } from './VoiceVisualizer';
 
 /**
- * Globally mounted FleetAI AI Advisor voice-calling experience.
+ * Globally mounted Fleet AI Advisor voice-calling experience.
  * Supports right-side drawer (500-520px), expanded centered modal (720px),
  * minimized floating pill, and full-screen mobile layout without recreating sessions.
  */
@@ -171,7 +171,7 @@ export function AiAdvisorDrawer() {
             </div>
             <div className="min-w-0">
               <h2 className="truncate text-sm font-semibold text-[var(--text-primary)]">
-                {appConfig.name} AI Advisor
+                Fleet AI Advisor
               </h2>
               <div className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
                 <span className="truncate">Powered by Sarvam AI</span>

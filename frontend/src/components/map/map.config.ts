@@ -4,15 +4,21 @@ import type {
   LngLatTuple,
   MapLayerVisibility,
   MapRegionId,
+  MapTheme,
   RegionDefinition,
 } from './map.types';
 
-/** Default vector basemap URL — OpenFreeMap Liberty (configurable via VITE_MAP_STYLE_URL) */
+/** Default vector basemap URLs — OpenFreeMap Positron (light) & Dark (configurable via env) */
 export const DEFAULT_MAP_STYLE_URL = envConfig.mapStyleUrl;
+export const DEFAULT_MAP_DARK_STYLE_URL = envConfig.mapDarkStyleUrl;
 
-/** Fallback overview center positioned across Hyderabad, Anakapalli, and Visakhapatnam */
-export const DEFAULT_OVERVIEW_CENTER: LngLatTuple = [80.85, 17.55];
-export const DEFAULT_OVERVIEW_ZOOM = 6.2;
+export function getMapStyleUrlForTheme(theme: MapTheme): string {
+  return theme === 'dark' ? DEFAULT_MAP_DARK_STYLE_URL : DEFAULT_MAP_STYLE_URL;
+}
+
+/** Fallback overview center positioned tightly across Hyderabad, Anakapalli, and Visakhapatnam */
+export const DEFAULT_OVERVIEW_CENTER: LngLatTuple = [80.82, 17.56];
+export const DEFAULT_OVERVIEW_ZOOM = 6.3;
 
 /** Approximate regional map centers — [longitude, latitude] */
 export const REGION_DEFINITIONS: readonly RegionDefinition[] = [
@@ -57,11 +63,12 @@ export const REGION_BY_ID: Record<MapRegionId, RegionDefinition> = {
 };
 
 /**
- * Freight marker color semantics:
- * - Emerald: confirmed demo freight
- * - Blue: available demo freight
- * - Amber: unconfirmed opportunity
- * - Gray: unavailable freight
+ * Freight marker status palette:
+ * - Confirmed: #059669
+ * - Available: #2563EB
+ * - Unconfirmed: #D97706
+ * - Unavailable: #64748B
+ * - Selected: #0D9488
  */
 export const FREIGHT_STATUS_COLORS: Record<FreightAvailabilityStatus, string> = {
   confirmed: '#059669',
@@ -69,6 +76,8 @@ export const FREIGHT_STATUS_COLORS: Record<FreightAvailabilityStatus, string> = 
   unconfirmed: '#d97706',
   unavailable: '#64748b',
 };
+
+export const FREIGHT_SELECTED_COLOR = '#0d9488';
 
 export const FREIGHT_STATUS_LABELS: Record<FreightAvailabilityStatus, string> = {
   confirmed: 'Confirmed demo',

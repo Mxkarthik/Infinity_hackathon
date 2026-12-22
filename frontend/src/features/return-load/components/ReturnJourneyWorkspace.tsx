@@ -368,9 +368,10 @@ export function ReturnJourneyWorkspace() {
         properties: {
           id: 'OUTBOUND-REF',
           label: 'Outbound reference route (OSRM)',
+          routeKind: 'outbound',
           isRecommended: true,
           isSelected: true,
-          strokeColor: '#0f6b6b',
+          strokeColor: '#0d9488',
           source: 'OSRM driving',
         },
       });
@@ -382,9 +383,10 @@ export function ReturnJourneyWorkspace() {
         properties: {
           id: 'RETURN-REF',
           label: 'Return reference route (OSRM)',
+          routeKind: 'return',
           isRecommended: false,
           isSelected: false,
-          strokeColor: '#d97706',
+          strokeColor: '#8b5cf6',
           source: 'OSRM driving',
         },
       });

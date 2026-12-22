@@ -1,12 +1,12 @@
 /**
- * Reusable design tokens for the FleetAI logistics dashboard.
- * Modify these custom properties to re-theme the entire application.
+ * Reusable design tokens for the Fleet AI enterprise logistics platform.
+ * Official Palette: Midnight Navy #071827 · Intelligent Teal #0D9488 · Electric Mint #2DD4BF
  */
 :root {
-  /* Color palette — Navy, White, Slate */
-  --color-navy-950: #0b1526;
-  --color-navy-900: #0f172a;
-  --color-navy-800: #1e293b;
+  /* Color palette — Midnight Navy, Cloud White, Slate */
+  --color-navy-950: #071827;
+  --color-navy-900: #071827;
+  --color-navy-800: #112438;
   --color-slate-700: #334155;
   --color-slate-600: #475569;
   --color-slate-500: #64748b;
@@ -17,43 +17,47 @@
   --color-slate-50: #f8fafc;
   --color-white: #ffffff;
 
-  /* Brand & primary teal/emerald accents */
-  --color-teal-800: #0a4d4d;
-  --color-teal-700: #0f6b6b;
-  --color-teal-600: #0d7a78;
-  --color-teal-500: #14948f;
-  --color-teal-100: #d9f2ee;
-  --color-teal-50: #edf8f6;
+  /* Brand & primary Intelligent Teal / Electric Mint accents */
+  --color-teal-800: #0a6d65;
+  --color-teal-700: #0d9488;
+  --color-teal-600: #0d9488;
+  --color-teal-500: #14b8a6;
+  --color-mint-400: #2dd4bf;
+  --color-teal-100: #ccfbf1;
+  --color-teal-50: #f0fdfa;
 
-  /* Positive financial outcome accent (emerald) */
+  /* Positive financial outcome accent (Success #059669) */
   --color-emerald-700: #047857;
   --color-emerald-600: #059669;
   --color-emerald-200: #a7f3d0;
   --color-emerald-50: #ecfdf5;
 
-  /* Operational warning & Demo Mode accent (amber / orange) */
-  --color-orange-700: #c2410c;
-  --color-orange-600: #ea580c;
-  --color-orange-200: #fed7aa;
-  --color-orange-100: #ffedd5;
-  --color-orange-50: #fff7ed;
+  /* Operational warning & Demo Mode accent (Warning #D97706) */
+  --color-orange-700: #b45309;
+  --color-orange-600: #d97706;
+  --color-orange-200: #fde68a;
+  --color-orange-100: #fef3c7;
+  --color-orange-50: #fffbeb;
 
   --color-amber-800: #92400e;
   --color-amber-200: #fde68a;
   --color-amber-100: #fef3c7;
 
+  /* Semantic error token (#DC2626) */
+  --color-error-600: #dc2626;
+
   /* Semantic surface tokens */
-  --surface-canvas: #f4f7f9;
+  --surface-canvas: #f8fafc;
   --surface-card: var(--color-white);
-  --surface-subtle: var(--color-slate-50);
-  --surface-muted: var(--color-slate-100);
+  --surface-subtle: #f8fafc;
+  --surface-muted: #f1f5f9;
   --surface-sidebar: var(--color-white);
   --surface-header: var(--color-white);
 
   /* Semantic border tokens */
-  --border-subtle: #e8edf2;
-  --border-default: var(--color-slate-200);
-  --border-strong: var(--color-slate-300);
+  --border-subtle: #e2e8f0;
+  --border-default: #e2e8f0;
+  --border-strong: #cbd5e1;
 
   /* Semantic text tokens */
   --text-primary: var(--color-navy-900);
@@ -81,18 +85,18 @@
   --space-8: 2rem;
 
   /* Layout dimensions */
-  --sidebar-width-expanded: 15rem;
+  --sidebar-width-expanded: 14.5rem;
   --sidebar-width-collapsed: 4.5rem;
-  --header-height: 4rem;
+  --header-height: 3.75rem;
 
   /* Border radius */
   --radius-sm: 0.375rem;
   --radius-md: 0.5rem;
   --radius-lg: 0.75rem;
-  --radius-xl: 1rem;
+  --radius-xl: 0.875rem;
   --radius-full: 9999px;
 
   /* Restrained shadows */
-  --shadow-card: 0 1px 2px 0 rgba(15, 23, 42, 0.04);
-  --shadow-elevated: 0 4px 12px -2px rgba(15, 23, 42, 0.06), 0 1px 3px 0 rgba(15, 23, 42, 0.04);
+  --shadow-card: 0 1px 2px 0 rgba(7, 24, 39, 0.04);
+  --shadow-elevated: 0 6px 18px -4px rgba(7, 24, 39, 0.08), 0 2px 4px -1px rgba(7, 24, 39, 0.04);
 }
