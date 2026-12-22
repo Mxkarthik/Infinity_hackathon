@@ -20,3 +20,23 @@ export async function fetchLaneDemand(
 
   return Promise.resolve(MOCK_LANE_DEMAND_RECORDS.map((record) => ({ ...record })));
 }
+
+import { localRequest } from './strategy.api';
+import { checkLane } from '@/features/fleet-planning/planningInsights';
+import type { Lane, Forecast, Metrics, ScenarioInputs } from '@/types/demand.types';
+
+export async function forecast(lane: Lane, scenario?: ScenarioInputs): Promise<Forecast> {
+  const row: Forecast = await localRequest('/api/v1/demand/forecast', {...lane, ...scenario});
+  checkLane(lane, row);
+  if (row.status === 'success' && !Number.isFinite(row.predictedDemandKg)) {
+    throw new Error('Missing forecast value.');
+  }
+  return row;
+}
+
+export async function modelMetrics(lane: Lane): Promise<Metrics> {
+  const query = new URLSearchParams({...lane});
+  const row: Metrics = await localRequest('/api/v1/demand/model/metrics?' + query);
+  checkLane(lane, row);
+  return row;
+}

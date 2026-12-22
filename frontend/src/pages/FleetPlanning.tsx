@@ -1,3 +1,4 @@
+import { PlanningInsights } from '@/features/fleet-planning/components/PlanningInsights';
 import { candidateRoute, strategyView } from '@/features/fleet-planning/strategyView';
 import { FinancialOverview } from '@/features/financial-analysis/components/FinancialOverview';
 import { FinancialComparison } from '@/features/financial-analysis/components/FinancialComparison';
@@ -718,6 +719,8 @@ export function FleetPlanning() {
           </div>
         </div>
       ) : null}
+
+      {backend && <PlanningInsights />}
 
       {/* Collapsible Full Phase 03 / Hybrid Allocation Studios (zero regressions!) */}
       <section className="fleet-planning-glass overflow-hidden">

@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import { randomBytes } from 'node:crypto';
 import { readFileSync, statSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
@@ -40,7 +41,18 @@ export function strategyMiddleware(backendDir: string, transport = fetch): Conne
 
     const handshake = path === '/api/demo/session' && req.method === 'POST';
     const create = path === base && req.method === 'POST';
-    if (!handshake && !create && !(req.method === 'GET' && idPath.test(path))) {
+    const strategy = create || (req.method === 'GET' && idPath.test(path));
+    const replay = req.method === 'GET' && path === '/api/demo/allocation';
+    const planning = req.method === 'POST' &&
+      (path === '/api/v1/demand/forecast' || path === '/api/v1/optimization/allocate');
+    const metricsPath = '/api/v1/demand/model/metrics?';
+    let metrics = false;
+    if (req.method === 'GET' && path.startsWith(metricsPath) && path.length < 5000 && !path.includes('#')) {
+      const query = new URLSearchParams(path.slice(metricsPath.length));
+      metrics = query.size === 4 && ['originHub','destinationHub','cargoCategory','predictionDate']
+        .every(name => query.has(name));
+    }
+    if (!handshake && !strategy && !planning && !metrics && !replay) {
       return send(404,{code:'PATH_NOT_ALLOWED'});
     }
     const now = Date.now();
@@ -71,6 +83,17 @@ export function strategyMiddleware(backendDir: string, transport = fetch): Conne
       return send(200,{csrf:current.csrf});
     }
     if (!session?.approved || req.headers['x-vq-csrf'] !== session.csrf) return deny();
+    if (replay) {
+      try {
+        const load = createRequire(join(backendDir, 'package.json'));
+        return send(200, load('./src/optimization/allocationReplay.js').allocationReplay());
+      } catch {
+        return send(503, {code:'REPLAY_UNAVAILABLE'});
+      }
+    }
+    if (planning && !/^application\/json(?:;|$)/i.test(req.headers['content-type'] ?? '')) {
+      return send(400, {code:'JSON_REQUIRED'});
+    }
     const key = req.headers['idempotency-key'];
     if (create && (typeof key !== 'string' || !/^[\w.:-]{1,128}$/.test(key) ||
         !/^application\/json(?:;|$)/i.test(req.headers['content-type'] ?? ''))) {
@@ -83,11 +106,12 @@ export function strategyMiddleware(backendDir: string, transport = fetch): Conne
     } catch { /* fail closed */ }
     if (!token || token.length < 32) return send(503,{code:'STRATEGY_NOT_CONFIGURED'});
     try {
-      const headers: Record<string,string> = { Authorization:'Bearer '+token, Accept:'application/json' };
+      const headers: Record<string,string> = { Accept:'application/json' };
+      if (strategy) headers.Authorization = 'Bearer ' + token;
       let body: string | undefined;
-      if (create) {
+      if (create || planning) {
         headers['Content-Type'] = 'application/json';
-        headers['Idempotency-Key'] = String(key);
+        if (create) headers['Idempotency-Key'] = String(key);
         let size = 0;
         const chunks: Buffer[] = [];
         for await (const chunk of req) {
@@ -97,7 +121,7 @@ export function strategyMiddleware(backendDir: string, transport = fetch): Conne
         }
         body = Buffer.concat(chunks).toString('utf8');
       }
-      // No incoming authorization, cookies, redirects, query strings or client-specified destinations.
+      // No incoming authorization, cookies, redirects, arbitrary query fields or client-specified destinations.
       const upstream = await transport('http://127.0.0.1:4000'+path, {
         method:req.method, headers, body, redirect:'manual', signal:AbortSignal.timeout(30000),
       });

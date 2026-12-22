@@ -36,23 +36,24 @@ async function send(path: string, options: RequestInit) {
       'Backend unavailable or at capacity. Check the server on port 4000 and retry.' :
       res.status === 401 || res.status === 403 ? 'Access denied. Check local session approval and server configuration.' :
       res.status === 400 ? 'Invalid planning request. Check the shipment, dates and costs.' :
-      'Strategy request failed. Review the inputs and retry.';
+      'Local request failed. Review the inputs and retry.';
     throw new StrategyTransportError(message,res.status);
   }
   return payload;
 }
 
-async function requestRevision(id: string | null, operation?: StrategyOperation): Promise<StrategyRevision> {
+export async function localRequest(path: string, body?: unknown, key?: string) {
   const session = await send('/api/demo/session',{method:'POST',headers:{'X-VQ-Session':'local'}});
   if (typeof session?.csrf !== 'string') throw new StrategyTransportError('Invalid demo session.',403);
   const headers: Record<string,string> = {'X-VQ-CSRF':session.csrf};
-  if (operation) {
-    headers['Content-Type'] = 'application/json';
-    headers['Idempotency-Key'] = operation.key;
-  }
-  const row = await send('/api/v1/strategies'+(id ? '/'+encodeURIComponent(id) : ''),{
-    method: operation ? 'POST' : 'GET', headers, body: operation ? JSON.stringify(operation.request) : undefined,
-  });
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (key) headers['Idempotency-Key'] = key;
+  return send(path, { method: body === undefined ? 'GET' : 'POST', headers, body: JSON.stringify(body) });
+}
+
+async function requestRevision(id: string | null, operation?: StrategyOperation): Promise<StrategyRevision> {
+  const row = await localRequest('/api/v1/strategies'+(id ? '/'+encodeURIComponent(id) : ''),
+    operation?.request, operation?.key);
   if (!row?.strategyId || typeof row.strategyId !== 'string' || (id && row.strategyId !== id) ||
       !Number.isSafeInteger(row.revision) || row.revision < 1 || !row.result?.simulationId ||
       !row.provenance || !row.request?.requestId || row.result.requestId !== row.request.requestId ||
