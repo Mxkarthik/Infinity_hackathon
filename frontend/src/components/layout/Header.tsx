@@ -2,7 +2,7 @@ import { MapPin, Menu, Phone } from 'lucide-react';
 import { appConfig } from '@/config';
 import { REGION_DEFINITIONS, type MapRegionId } from '@/components/map';
 import { Badge, Button } from '@/components/ui';
-import { useAppStore, useFreightStore } from '@/stores';
+import { useAppStore, useFreightStore, useVoiceStore } from '@/stores';
 import { cn } from '@/utils';
 
 export interface HeaderProps {
@@ -17,7 +17,28 @@ export function Header({ pageTitle }: HeaderProps) {
   const selectedRegion = useFreightStore((state) => state.selectedRegion);
   const setSelectedRegion = useFreightStore((state) => state.setSelectedRegion);
 
+  const isAdvisorOpen = useVoiceStore((state) => state.isOpen);
+  const voiceBackendStatus = useVoiceStore((state) => state.backendStatus);
+  const openAdvisor = useVoiceStore((state) => state.openDrawer);
+  const minimizeAdvisor = useVoiceStore((state) => state.minimizeDrawer);
+
   const isDemoMode = dataMode === 'mock';
+
+  const advisorIndicatorClass =
+    voiceBackendStatus === 'connected'
+      ? 'bg-emerald-400'
+      : voiceBackendStatus === 'degraded' || voiceBackendStatus === 'checking'
+        ? 'bg-amber-300'
+        : 'bg-slate-300';
+
+  const advisorStatusTitle =
+    voiceBackendStatus === 'connected'
+      ? 'Sarvam AI Advisor connected (turn-based voice & text)'
+      : voiceBackendStatus === 'degraded'
+        ? 'AI Advisor reachable — voice providers partially configured'
+        : voiceBackendStatus === 'checking'
+          ? 'Checking AI Advisor backend connectivity…'
+          : 'Open AI Advisor (voice backend currently offline)';
 
   return (
     <header className="sticky top-0 z-30 flex h-[var(--header-height)] shrink-0 items-center border-b border-[var(--border-default)] bg-[var(--surface-header)]">
@@ -95,16 +116,23 @@ export function Header({ pageTitle }: HeaderProps) {
           <Button
             variant="primary"
             size="sm"
-            disabled
-            aria-label="Call AI Advisor (upcoming feature, unavailable in Phase 02)"
-            title="Voice AI Advisor is scheduled for a future phase"
+            onClick={() => (isAdvisorOpen ? minimizeAdvisor() : openAdvisor())}
+            aria-label={
+              isAdvisorOpen ? 'Minimize AI Advisor drawer' : advisorStatusTitle
+            }
+            aria-expanded={isAdvisorOpen}
+            title={advisorStatusTitle}
             className="gap-1.5"
           >
             <Phone className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span className="hidden sm:inline">AI Advisor</span>
-            <span className="hidden rounded bg-white/20 px-1.5 py-0.5 text-[10px] font-medium lg:inline">
-              Soon
-            </span>
+            <span
+              className={cn(
+                'h-2 w-2 shrink-0 rounded-full ring-1 ring-white/40',
+                advisorIndicatorClass,
+              )}
+              aria-hidden="true"
+            />
           </Button>
 
           {/* User profile placeholder */}

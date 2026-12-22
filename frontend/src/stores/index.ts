@@ -31,3 +31,4 @@ export {
   type ConfirmAssignmentInput,
   type DispatchStoreState,
 } from './dispatch.store';
+export { useVoiceStore, type VoiceStoreState } from './voice.store';

@@ -62,5 +62,20 @@ export {
   DISPATCH_ASSIGNMENTS_ENDPOINT,
   fetchDispatchAssignments,
 } from './dispatch.api';
+export {
+  fetchVoiceHealth,
+  isVoiceApiClientError,
+  synthesizeVoiceSpeech,
+  transcribeVoiceAudio,
+  validateVoiceHealthResponse,
+  validateVoiceSttResponse,
+  validateVoiceTtsResponse,
+  VOICE_HEALTH_PATH,
+  VOICE_STT_PATH,
+  VOICE_TTS_PATH,
+  VoiceApiClientError,
+  type SynthesizeVoiceSpeechParams,
+  type TranscribeVoiceAudioParams,
+} from './voice.api';
 export type { FreightPlatformService } from './contracts';
 export type { ApiResponse };

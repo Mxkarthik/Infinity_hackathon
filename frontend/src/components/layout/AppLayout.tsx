@@ -1,11 +1,13 @@
 import { Outlet } from 'react-router-dom';
+import { AiAdvisorDrawer } from '@/features/voice-agent';
 import { usePageMeta } from '@/hooks';
 import { Header } from './Header';
 import { Sidebar } from './Sidebar';
 
 /**
  * Primary application shell housing the persistent top header,
- * collapsible left sidebar, and routed main workspace container.
+ * collapsible left sidebar, routed main workspace container,
+ * and globally mounted Sarvam AI Advisor drawer.
  */
 export function AppLayout() {
   const activeNavItem = usePageMeta();
@@ -22,6 +24,8 @@ export function AppLayout() {
           </div>
         </main>
       </div>
+
+      <AiAdvisorDrawer />
     </div>
   );
 }
