@@ -9,6 +9,8 @@ const { createIdempotencyStore } = require("./voice/idempotencyStore");
 const { resolveRoutingEngine } = require("./voice/routingAdapter");
 const { createVoiceOrchestrator } = require("./voice/orchestrator");
 const { createVoiceRouter } = require("./voice/voiceRouter");
+const { createOptimizationRouter } = require("./optimization/optimizationRouter");
+const { createOptimizationService } = require("./optimization/optimizationService");
 
 function parseAllowedOrigins() {
   const raw = process.env.ALLOWED_ORIGINS;
@@ -24,6 +26,14 @@ function createApp(deps = {}) {
 
   app.use(cors({ origin: parseAllowedOrigins() }));
   app.use(express.json({ limit: "1mb" }));
+
+  const optimizationService = deps.optimizationService || createOptimizationService({
+    routingService: deps.routingService,
+    tollService: deps.tollService,
+    financialService: deps.financialService,
+    fleetAllocationService: deps.fleetAllocationService,
+  });
+  app.use("/api/v1/optimization", createOptimizationRouter(optimizationService));
 
   const sessionStore = deps.sessionStore || createSessionStore();
   const idempotencyStore = deps.idempotencyStore || createIdempotencyStore();
