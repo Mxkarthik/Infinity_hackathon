@@ -66,6 +66,10 @@ export interface DemandFeatureProperties {
   region: string;
   confirmedCargoKg: number;
   forecastDemandKg: number;
+  eligibleActiveTonnes?: number;
+  availableQuotedTonnes?: number;
+  eligibleOpportunityCount?: number;
+  zoomLevel?: 'macro' | 'city';
   isSynthetic: boolean;
 }
 
@@ -198,6 +202,7 @@ export interface MapViewProps {
   regions?: readonly RegionDefinition[];
   selectedRegion?: MapRegionId;
   onSelectFreight?: (freightId: string | null) => void;
+  onSelectDemandRegion?: (region: string) => void;
   onSelectVehicle?: (vehicleId: string | null) => void;
   onMapClickCoordinates?: (coords: LngLatTuple) => void;
   isPickingCoordinates?: boolean;
@@ -211,6 +216,8 @@ export interface MapViewProps {
   showHoverTooltip?: boolean;
   /** Opt-in miniature 3D truck markers inside translucent circles (Overview page) */
   freightMarkerVariant?: 'badge' | 'truck3d';
+  /** Opt-in verified proportional demand circles (Freight Demand page) */
+  demandVariant?: 'overview' | 'verified' | 'nationwide';
   /** Opt-in searchable grouped region selector inside MapControlDock (Overview page) */
   searchableRegions?: boolean;
   /** Reposition appearance/navigation stack to upper-left when a right floating panel is present */
