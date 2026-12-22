@@ -12,6 +12,9 @@ const { createVoiceRouter } = require("./voice/voiceRouter");
 const { createOptimizationRouter } = require("./optimization/optimizationRouter");
 const { createOptimizationService } = require("./optimization/optimizationService");
 
+const { createDemandService } = require("./demand/demandService");
+const { createDemandRouter } = require("./demand/demandRouter");
+
 function parseAllowedOrigins() {
   const raw = process.env.ALLOWED_ORIGINS;
   if (!raw || !raw.trim()) return true; // Permissive default for local hackathon dev
@@ -37,6 +40,9 @@ function createApp(deps = {}) {
     now: deps.now,
   });
   app.use("/api/v1/optimization", createOptimizationRouter(optimizationService));
+
+  const demand = deps.demandService || createDemandService({ records: deps.demandRecords, now: deps.now });
+  app.use("/api/v1/demand", createDemandRouter(demand));
 
   const sessionStore = deps.sessionStore || createSessionStore();
   const idempotencyStore = deps.idempotencyStore || createIdempotencyStore();
