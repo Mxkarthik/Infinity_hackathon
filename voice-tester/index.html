@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>FleetVoice — Logistics Voice Agent</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+              <line x1="12" y1="19" x2="12" y2="22" />
+            </svg>
+          </span>
+          <div class="brand-text">
+            <strong>FleetVoice</strong>
+            <span>Multilingual Logistics Assistant</span>
+          </div>
+        </div>
+
+        <div class="status-strip" aria-label="System status">
+          <span id="pill-backend" class="status-pill status-neutral">Backend: Checking</span>
+          <span id="pill-stt" class="status-pill status-neutral">STT: —</span>
+          <span id="pill-tts" class="status-pill status-neutral">TTS: —</span>
+          <span id="pill-nlu" class="status-pill status-neutral">NLU: —</span>
+          <span id="pill-engine" class="status-pill status-neutral">Engine: —</span>
+        </div>
+
+        <div class="topbar-actions">
+          <button id="btn-refresh" class="btn-ghost" type="button" title="Refresh health status">
+            Refresh
+          </button>
+          <button id="btn-clear" class="btn-ghost" type="button" title="Clear conversation">
+            Clear
+          </button>
+          <button id="btn-dev-toggle" class="btn-outline" type="button" aria-expanded="false" aria-controls="dev-panel">
+            Developer JSON
+          </button>
+        </div>
+      </header>
+
+      <div id="alert-banner" class="alert-banner hidden" role="alert">
+        <span id="alert-text"></span>
+        <button id="alert-close" class="alert-close" type="button" aria-label="Dismiss notice">&times;</button>
+      </div>
+
+      <main class="workspace">
+        <section class="primary-pane">
+          <div id="chat-feed" class="chat-feed" aria-live="polite">
+            <div class="empty-state" id="empty-state">
+              <p class="empty-kicker">VOICE TESTBENCH</p>
+              <h1>Speak in English, Telugu, Hindi, or mixed language.</h1>
+              <p class="empty-sub">
+                Test live speech transcription, intent extraction, confirmation gates, hypothetical scenarios, and spoken responses.
+              </p>
+            </div>
+          </div>
+
+          <section class="voice-dock">
+            <div class="voice-stage">
+              <div class="waveform-wrap">
+                <canvas id="waveform" width="520" height="64" aria-label="Live microphone waveform"></canvas>
+              </div>
+
+              <div class="mic-row">
+                <div class="control-meta">
+                  <label class="select-label" for="lang-select">Language</label>
+                  <select id="lang-select" class="compact-select">
+                    <option value="unknown">Auto Detect</option>
+                    <option value="en-IN">English (en-IN)</option>
+                    <option value="te-IN">Telugu (te-IN)</option>
+                    <option value="hi-IN">Hindi (hi-IN)</option>
+                  </select>
+                </div>
+
+                <button
+                  id="btn-mic"
+                  class="mic-button state-ready"
+                  type="button"
+                  aria-label="Start microphone recording"
+                >
+                  <span class="mic-ring" aria-hidden="true"></span>
+                  <span id="mic-icon" class="mic-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+                      <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                      <line x1="12" y1="19" x2="12" y2="22" />
+                    </svg>
+                  </span>
+                </button>
+
+                <div class="control-meta align-right">
+                  <label class="toggle-wrap" for="toggle-audio">
+                    <input id="toggle-audio" type="checkbox" checked />
+                    <span>Voice reply</span>
+                  </label>
+                  <span id="latency-badge" class="latency-badge">— ms</span>
+                </div>
+              </div>
+
+              <div class="state-line">
+                <span id="state-dot" class="state-dot"></span>
+                <span id="state-label">Ready — click the microphone to speak</span>
+                <span id="record-timer" class="record-timer hidden">0:00 / 0:25</span>
+              </div>
+            </div>
+
+            <div class="prompt-chips" aria-label="Quick test commands">
+              <button class="chip" type="button" data-prompt="Hello.">Hello.</button>
+              <button class="chip" type="button" data-prompt="My truck mileage is 3.5 kilometres per litre.">Mileage 3.5 km/l</button>
+              <button class="chip" type="button" data-prompt="I need to reach Hyderabad within 12 hours.">Hyderabad 12h</button>
+              <button class="chip" type="button" data-prompt="Diesel rate five rupees perigite em avuthundi?">Diesel +₹5 (TE)</button>
+              <button class="chip" type="button" data-prompt="Naku takkuva kharchu ayye route kavali.">Low cost route (TE)</button>
+              <button class="chip" type="button" data-prompt="Sabse sasta route batao.">Sabse sasta (HI)</button>
+              <button class="chip" type="button" data-prompt="Why did you recommend this route?">Why this route?</button>
+              <button class="chip" type="button" data-prompt="Yes, confirm.">Yes, confirm.</button>
+              <button class="chip" type="button" data-prompt="No, cancel that change.">No, cancel.</button>
+            </div>
+
+            <form id="text-form" class="text-bar" autocomplete="off">
+              <input
+                id="text-input"
+                type="text"
+                placeholder="Type a command or use as fallback when audio is unavailable..."
+                maxlength="2000"
+              />
+              <button id="btn-send" class="btn-primary" type="submit">Send</button>
+            </form>
+          </section>
+        </section>
+
+        <aside id="dev-panel" class="dev-panel hidden" aria-label="Developer inspection panel">
+          <div class="dev-header">
+            <h2>Developer Inspector</h2>
+            <button id="btn-dev-close" class="alert-close" type="button" aria-label="Close developer panel">&times;</button>
+          </div>
+
+          <div class="dev-section">
+            <label for="backend-url">Backend URL</label>
+            <div class="dev-input-row">
+              <input id="backend-url" type="url" value="http://localhost:4000" />
+              <button id="btn-save-url" class="btn-outline" type="button">Apply</button>
+            </div>
+          </div>
+
+          <div class="dev-section dev-meta-grid">
+            <div>
+              <span>Session ID</span>
+              <code id="dev-session-id">—</code>
+            </div>
+            <div>
+              <span>Trip ID</span>
+              <input id="dev-trip-id" type="text" value="demo-trip-1" />
+            </div>
+            <div>
+              <span>Last Latency</span>
+              <code id="dev-latency">—</code>
+            </div>
+            <div>
+              <span>NLU Provider</span>
+              <code id="dev-provider">—</code>
+            </div>
+          </div>
+
+          <div class="dev-section">
+            <div class="dev-section-head">
+              <h3>Latest Health</h3>
+            </div>
+            <pre id="dev-health-json" class="json-box">{}</pre>
+          </div>
+
+          <div class="dev-section">
+            <div class="dev-section-head">
+              <h3>Latest API Response</h3>
+              <button id="btn-copy-json" class="btn-ghost btn-xs" type="button">Copy</button>
+            </div>
+            <pre id="dev-response-json" class="json-box">No requests yet.</pre>
+          </div>
+
+          <div class="dev-section">
+            <div class="dev-section-head">
+              <h3>Request Log</h3>
+            </div>
+            <div id="dev-log" class="dev-log"></div>
+          </div>
+        </aside>
+      </main>
+    </div>
+
+    <script src="./app.js"></script>
+  </body>
+</html>
