@@ -41,11 +41,12 @@ export function VoiceAgentPlaceholder() {
       <div className="flex flex-1 flex-col justify-between gap-3 p-5">
         <div className="rounded-[var(--radius-lg)] border border-[var(--border-default)] bg-[var(--surface-subtle)] p-4">
           <p className="text-xs font-medium text-[var(--text-secondary)]">
-            Sarvam AI Advisor · Turn-based voice
+            Fleet AI Advisor · Powered by Sarvam AI
           </p>
           <p className="mt-1 text-xs leading-relaxed text-[var(--text-muted)]">
-            Ask about routes, costs, contribution, vehicle choices, and return-load
-            economics using voice or text. Replanning confirmations connect in Phase 06C.
+            Ask about routes, costs, and return loads, or request constraint updates
+            (like delivery allowance or diesel price) with explicit owner confirmation
+            and instant recalculation.
           </p>
         </div>
 

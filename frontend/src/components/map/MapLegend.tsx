@@ -1,125 +1,192 @@
+import { useState } from 'react';
+import { ChevronDown, ChevronUp } from 'lucide-react';
 import { DEMAND_FORECAST_DISCLAIMER } from '@/services/mocks/freight.mock';
-import { FREIGHT_STATUS_COLORS, FREIGHT_STATUS_LABELS } from './map.config';
-import type { MapLayerVisibility } from './map.types';
+import { cn } from '@/utils';
+import type { MapLayerVisibility, MapTheme } from './map.types';
+import { MAP_OPERATIONAL_COLORS } from './theme/mapTheme.tokens';
 
 export interface MapLegendProps {
   layerVisibility: MapLayerVisibility;
+  mapTheme: MapTheme;
 }
 
-const legendItems = [
-  { key: 'confirmed', color: FREIGHT_STATUS_COLORS.confirmed, label: FREIGHT_STATUS_LABELS.confirmed },
-  { key: 'available', color: FREIGHT_STATUS_COLORS.available, label: FREIGHT_STATUS_LABELS.available },
-  { key: 'unconfirmed', color: FREIGHT_STATUS_COLORS.unconfirmed, label: FREIGHT_STATUS_LABELS.unconfirmed },
-  { key: 'unavailable', color: FREIGHT_STATUS_COLORS.unavailable, label: FREIGHT_STATUS_LABELS.unavailable },
-] as const;
+/**
+ * Compact horizontal Fleet AI map legend with expandable details for
+ * route styles, vehicle states, cluster counts, and synthetic demand disclaimer.
+ */
+export function MapLegend({ layerVisibility, mapTheme }: MapLegendProps) {
+  const [expanded, setExpanded] = useState(false);
+  const isDark = mapTheme === 'dark';
 
-export function MapLegend({ layerVisibility }: MapLegendProps) {
+  const surface = isDark
+    ? 'border-slate-700/80 bg-[#0f1f30]/92 text-slate-200'
+    : 'border-[var(--border-default)] bg-white/95 text-[var(--text-secondary)]';
+
   return (
     <div
       aria-label="Map legend"
-      className="absolute bottom-8 left-3 z-10 max-w-[230px] rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--surface-card)]/95 px-3 py-2.5 text-[11px] shadow-[var(--shadow-card)] backdrop-blur-xs"
+      className={cn(
+        'absolute bottom-7 left-3 z-10 max-w-[calc(100vw-2.5rem)] rounded-[var(--radius-md)] border text-[11px] shadow-[var(--shadow-card)] backdrop-blur-xs sm:max-w-[460px]',
+        surface,
+      )}
     >
-      <p className="mb-1.5 font-semibold tracking-wide text-[var(--text-primary)] uppercase">
-        Map Legend
-      </p>
-
-      {layerVisibility.freight ? (
-        <ul className="space-y-1 text-[var(--text-secondary)]">
-          {legendItems.map((item) => (
-            <li key={item.key} className="flex items-center gap-2">
+      {expanded && (
+        <div
+          className={cn(
+            'space-y-2 border-b px-3 py-2.5 text-[10px]',
+            isDark ? 'border-slate-700/80' : 'border-[var(--border-subtle)]',
+          )}
+        >
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="inline-flex items-center gap-1.5">
               <span
-                className="h-2.5 w-2.5 shrink-0 rounded-full border border-white shadow-[0_0_0_1px_rgba(15,23,42,0.16)]"
-                style={{ backgroundColor: item.color }}
+                className="h-2.5 w-2.5 rounded-full border border-white"
+                style={{ backgroundColor: MAP_OPERATIONAL_COLORS.freightUnavailable }}
                 aria-hidden="true"
               />
-              <span>{item.label}</span>
-            </li>
-          ))}
-          <li className="flex items-center gap-2">
-            <span
-              className="flex h-2.5 w-2.5 shrink-0 items-center justify-center rounded-full border-2 border-[var(--color-teal-700)] bg-white"
-              aria-hidden="true"
-            />
-            <span>Selected destination</span>
-          </li>
-        </ul>
-      ) : null}
-
-      {layerVisibility.routes ? (
-        <div
-          className={
-            layerVisibility.freight || layerVisibility.vehicles || layerVisibility.demand
-              ? 'mt-2 border-t border-[var(--border-subtle)] pt-2'
-              : ''
-          }
-        >
-          <p className="mb-1 text-[10px] font-semibold tracking-wide text-[var(--text-muted)] uppercase">
-            Road Geometry
-          </p>
-          <ul className="space-y-1 text-[var(--text-secondary)]">
-            <li className="flex items-center gap-2">
-              <span className="h-1 w-4 rounded-full bg-[#0f6b6b]" aria-hidden="true" />
-              <span>Primary / selected route</span>
-            </li>
-            <li className="flex items-center gap-2">
+              Unavailable
+            </span>
+            <span className="inline-flex items-center gap-1.5">
               <span
-                className="h-0.5 w-4 border-t-2 border-dashed border-[#64748b]"
+                className="h-2.5 w-2.5 rounded-full border-2 border-white ring-1 ring-[#0d9488]"
+                style={{ backgroundColor: MAP_OPERATIONAL_COLORS.freightSelected }}
                 aria-hidden="true"
               />
-              <span>Alternative route</span>
-            </li>
-          </ul>
-        </div>
-      ) : null}
-
-      {layerVisibility.vehicles ? (
-        <div
-          className={
-            layerVisibility.freight || layerVisibility.demand
-              ? 'mt-2 border-t border-[var(--border-subtle)] pt-2'
-              : ''
-          }
-        >
-          <p className="mb-1 text-[10px] font-semibold tracking-wide text-[var(--text-muted)] uppercase">
-            Fleet Candidates
-          </p>
-          <ul className="space-y-1 text-[var(--text-secondary)]">
-            <li className="flex items-center gap-2">
-              <span className="h-2.5 w-2.5 rounded-full bg-[#059669]" aria-hidden="true" />
-              <span>Eligible vehicle</span>
-            </li>
-            <li className="flex items-center gap-2">
-              <span className="h-2.5 w-2.5 rounded-full bg-[#d97706]" aria-hidden="true" />
-              <span>Pending verification</span>
-            </li>
-            <li className="flex items-center gap-2">
-              <span className="h-2.5 w-2.5 rounded-full bg-[#dc2626]" aria-hidden="true" />
-              <span>Incompatible / unavailable</span>
-            </li>
-          </ul>
-        </div>
-      ) : null}
-
-      {layerVisibility.demand ? (
-        <div
-          className={
-            layerVisibility.freight
-              ? 'mt-2 border-t border-[var(--border-subtle)] pt-2 text-[var(--text-muted)]'
-              : 'text-[var(--text-muted)]'
-          }
-        >
-          <div className="flex items-center gap-2 text-[var(--text-secondary)]">
-            <span
-              className="h-3 w-3 shrink-0 rounded-full border border-[var(--color-teal-700)] bg-[var(--color-teal-600)]/20"
-              aria-hidden="true"
-            />
-            <span>Regional forecast demand</span>
+              Selected pickup
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                className={cn(
+                  'h-2.5 w-2.5 rounded-full border border-white',
+                  isDark ? 'bg-slate-100' : 'bg-[#071827]',
+                )}
+                aria-hidden="true"
+              />
+              Destination
+            </span>
+            <span className="text-[var(--text-subtle)]">
+              Cluster badge = record count
+            </span>
           </div>
-          <p className="mt-1 text-[10px] leading-snug text-[var(--color-amber-800)]">
-            {DEMAND_FORECAST_DISCLAIMER}
-          </p>
+
+          {layerVisibility.routes && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className="h-1 w-4 rounded-full"
+                  style={{
+                    backgroundColor: isDark
+                      ? MAP_OPERATIONAL_COLORS.selectedRouteDark
+                      : MAP_OPERATIONAL_COLORS.selectedRouteLight,
+                  }}
+                  aria-hidden="true"
+                />
+                Optimized route
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className="h-0.5 w-4"
+                  style={{ backgroundColor: MAP_OPERATIONAL_COLORS.alternativeRoute }}
+                  aria-hidden="true"
+                />
+                Alternative / previous
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className="h-0.5 w-4 border-t-2 border-dashed"
+                  style={{ borderColor: MAP_OPERATIONAL_COLORS.returnRoute }}
+                  aria-hidden="true"
+                />
+                Return (unconfirmed)
+              </span>
+            </div>
+          )}
+
+          {layerVisibility.vehicles && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className="h-2 w-2 rounded-full"
+                  style={{ backgroundColor: MAP_OPERATIONAL_COLORS.vehicleAvailable }}
+                  aria-hidden="true"
+                />
+                Available truck
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className="h-2 w-2 rounded-full"
+                  style={{ backgroundColor: MAP_OPERATIONAL_COLORS.attentionRisk }}
+                  aria-hidden="true"
+                />
+                Pending check
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className="h-2 w-2 rounded-full"
+                  style={{ backgroundColor: MAP_OPERATIONAL_COLORS.unavailableBlocked }}
+                  aria-hidden="true"
+                />
+                Blocked
+              </span>
+            </div>
+          )}
+
+          {layerVisibility.demand && (
+            <p className={cn('leading-snug', isDark ? 'text-amber-300' : 'text-[var(--color-amber-800)]')}>
+              Synthetic demand halo: {DEMAND_FORECAST_DISCLAIMER}
+            </p>
+          )}
         </div>
-      ) : null}
+      )}
+
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-2.5 py-1.5">
+        <span className="inline-flex items-center gap-1.5">
+          <span
+            className="h-2 w-2 shrink-0 rounded-full"
+            style={{ backgroundColor: MAP_OPERATIONAL_COLORS.freightConfirmed }}
+            aria-hidden="true"
+          />
+          <span className="hidden sm:inline">Confirmed</span>
+          <span className="sm:hidden">Conf.</span>
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span
+            className="h-2 w-2 shrink-0 rounded-full"
+            style={{ backgroundColor: MAP_OPERATIONAL_COLORS.freightAvailable }}
+            aria-hidden="true"
+          />
+          <span className="hidden sm:inline">Available</span>
+          <span className="sm:hidden">Avail.</span>
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span
+            className="h-2 w-2 shrink-0 rounded-full"
+            style={{ backgroundColor: MAP_OPERATIONAL_COLORS.freightUnconfirmed }}
+            aria-hidden="true"
+          />
+          <span className="hidden sm:inline">Unconfirmed</span>
+          <span className="sm:hidden">Unconf.</span>
+        </span>
+
+        <button
+          type="button"
+          onClick={() => setExpanded((prev) => !prev)}
+          aria-expanded={expanded}
+          className={cn(
+            'inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors',
+            isDark
+              ? 'text-[#2dd4bf] hover:bg-slate-800'
+              : 'text-[#0d9488] hover:bg-[var(--color-teal-50)]',
+          )}
+        >
+          {expanded ? 'Less' : 'Legend'}
+          {expanded ? (
+            <ChevronDown className="h-3 w-3" aria-hidden="true" />
+          ) : (
+            <ChevronUp className="h-3 w-3" aria-hidden="true" />
+          )}
+        </button>
+      </div>
     </div>
   );
 }

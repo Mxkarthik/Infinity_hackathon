@@ -3,10 +3,10 @@ import { envConfig } from './env';
 
 export interface AppBrandConfig {
   name: string;
-  /** Optional prefix/accent split so brand mark can highlight the final glyph */
   namePrefix: string;
   nameAccent: string;
   tagline: string;
+  secondaryTagline: string;
   phaseLabel: string;
   corridorHubs: readonly CorridorHub[];
   userPlaceholder: {
@@ -16,24 +16,13 @@ export interface AppBrandConfig {
   };
 }
 
-function splitBrandName(name: string): { prefix: string; accent: string } {
-  if (name.length <= 1) {
-    return { prefix: '', accent: name };
-  }
-  return {
-    prefix: name.slice(0, -1),
-    accent: name.slice(-1),
-  };
-}
-
-const brandParts = splitBrandName(envConfig.appName);
-
 export const appConfig: AppBrandConfig = {
   name: envConfig.appName,
-  namePrefix: brandParts.prefix,
-  nameAccent: brandParts.accent,
-  tagline: 'Freight & Fleet Optimization Platform',
-  phaseLabel: 'Phase 01 Foundation',
+  namePrefix: 'Fleet ',
+  nameAccent: 'AI',
+  tagline: 'Every Mile. Optimized.',
+  secondaryTagline: 'Human Expertise. AI Intelligence. Mathematical Precision.',
+  phaseLabel: 'Enterprise Logistics Platform',
   corridorHubs: ['Anakapalli', 'Visakhapatnam', 'Hyderabad'] as const,
   userPlaceholder: {
     displayName: 'Fleet Owner',

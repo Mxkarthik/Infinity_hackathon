@@ -126,6 +126,9 @@ export interface SimulationStoreState {
       changeSource?: 'initial' | 'manual' | 'voice_confirmed';
       isReevaluation?: boolean;
       overrideChanges?: PlanningFieldChange[];
+      ownerInstruction?: string;
+      inputModality?: 'voice' | 'text' | 'manual';
+      interpretationSource?: 'deterministic' | 'sarvam_nlu';
     },
   ) => Promise<SimulationResponse | null>;
   loadRoadGeometry: (request: PlanningRequest, signal?: AbortSignal) => Promise<void>;
@@ -139,6 +142,11 @@ export interface SimulationStoreState {
   confirmPlanningUpdate: (
     updateId: string,
     revisedRequest: PlanningRequest,
+    meta?: {
+      ownerInstruction?: string;
+      inputModality?: 'voice' | 'text' | 'manual';
+      interpretationSource?: 'deterministic' | 'sarvam_nlu';
+    },
   ) => Promise<SimulationResponse | null>;
   clearSimulation: () => void;
 }
@@ -222,6 +230,9 @@ export const useSimulationStore = create<SimulationStoreState>((set, get) => ({
           prevRec && nextRec
             ? nextRec.deliveryTimeSlackMinutes - prevRec.deliveryTimeSlackMinutes
             : null,
+        ownerInstruction: options.ownerInstruction,
+        inputModality: options.inputModality,
+        interpretationSource: options.interpretationSource,
       };
 
       set((state) => ({
@@ -321,7 +332,7 @@ export const useSimulationStore = create<SimulationStoreState>((set, get) => ({
       ),
     })),
 
-  confirmPlanningUpdate: async (updateId, revisedRequest) => {
+  confirmPlanningUpdate: async (updateId, revisedRequest, meta) => {
     const target = get().pendingUpdates.find((u) => u.updateId === updateId);
     if (!target || target.confirmationStatus !== 'pending') {
       return null;
@@ -345,6 +356,9 @@ export const useSimulationStore = create<SimulationStoreState>((set, get) => ({
       changeSource: target.source === 'voice' ? 'voice_confirmed' : 'manual',
       isReevaluation: true,
       overrideChanges: target.changes,
+      ownerInstruction: meta?.ownerInstruction,
+      inputModality: meta?.inputModality,
+      interpretationSource: meta?.interpretationSource,
     });
   },
 

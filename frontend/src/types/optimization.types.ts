@@ -177,6 +177,9 @@ export interface SimulationRevision {
   contributionDeltaInr: number | null;
   durationDeltaMinutes: number | null;
   slackDeltaMinutes: number | null;
+  ownerInstruction?: string;
+  inputModality?: 'voice' | 'text' | 'manual';
+  interpretationSource?: 'deterministic' | 'sarvam_nlu';
 }
 
 /* -------------------------------------------------------------------------- */

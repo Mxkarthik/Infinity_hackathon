@@ -1,7 +1,7 @@
 import { MapPin, Menu, Phone } from 'lucide-react';
 import { appConfig } from '@/config';
 import { REGION_DEFINITIONS, type MapRegionId } from '@/components/map';
-import { Badge, Button } from '@/components/ui';
+import { Badge, BrandLogo, Button } from '@/components/ui';
 import { useAppStore, useFreightStore, useVoiceStore } from '@/stores';
 import { cn } from '@/utils';
 
@@ -33,12 +33,12 @@ export function Header({ pageTitle }: HeaderProps) {
 
   const advisorStatusTitle =
     voiceBackendStatus === 'connected'
-      ? 'Sarvam AI Advisor connected (turn-based voice & text)'
+      ? 'Fleet AI Advisor connected (turn-based voice & text)'
       : voiceBackendStatus === 'degraded'
-        ? 'AI Advisor reachable — voice providers partially configured'
+        ? 'Fleet AI Advisor reachable — voice providers partially configured'
         : voiceBackendStatus === 'checking'
-          ? 'Checking AI Advisor backend connectivity…'
-          : 'Open AI Advisor (voice backend currently offline)';
+          ? 'Checking Fleet AI Advisor backend connectivity…'
+          : 'Open Fleet AI Advisor (voice backend currently offline)';
 
   return (
     <header className="sticky top-0 z-30 flex h-[var(--header-height)] shrink-0 items-center border-b border-[var(--border-default)] bg-[var(--surface-header)]">
@@ -60,19 +60,14 @@ export function Header({ pageTitle }: HeaderProps) {
           <Menu className="h-5 w-5" aria-hidden="true" />
         </button>
 
-        <span
-          className="text-lg font-bold tracking-tight text-[var(--text-primary)] select-none"
-          title={appConfig.tagline}
-        >
+        <span title={`${appConfig.name} — ${appConfig.tagline}`} className="flex items-center">
           {isSidebarCollapsed ? (
-            <span className="hidden lg:inline">
-              {appConfig.name.slice(0, 1)}
-              <span className="text-[var(--color-teal-700)]">{appConfig.nameAccent}</span>
+            <span className="hidden lg:inline-flex">
+              <BrandLogo compact />
             </span>
           ) : null}
-          <span className={cn(isSidebarCollapsed && 'lg:hidden')}>
-            {appConfig.namePrefix}
-            <span className="text-[var(--color-teal-700)]">{appConfig.nameAccent}</span>
+          <span className={cn('inline-flex', isSidebarCollapsed && 'lg:hidden')}>
+            <BrandLogo />
           </span>
         </span>
       </div>

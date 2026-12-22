@@ -81,6 +81,7 @@ export function useVoiceRecorder(options?: UseVoiceRecorderOptions) {
 
   const [isRecording, setIsRecording] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [audioLevel, setAudioLevel] = useState(0);
   const [recorderError, setRecorderError] = useState<RecorderError | null>(null);
   const [supportedMimeType] = useState<string | null>(() => detectSupportedAudioMimeType());
 
@@ -91,12 +92,27 @@ export function useVoiceRecorder(options?: UseVoiceRecorderOptions) {
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const levelRafRef = useRef<number | null>(null);
   const chunksRef = useRef<BlobPart[]>([]);
   const startedAtRef = useRef<number>(0);
   const tickTimerRef = useRef<number | null>(null);
   const autoStopTimerRef = useRef<number | null>(null);
   const cancelFlagRef = useRef(false);
   const resolveStopRef = useRef<((res: RecordedAudioResult | null) => void) | null>(null);
+
+  const stopAudioMeter = useCallback(() => {
+    if (levelRafRef.current !== null) {
+      window.cancelAnimationFrame(levelRafRef.current);
+      levelRafRef.current = null;
+    }
+    const ctx = audioCtxRef.current;
+    if (ctx) {
+      audioCtxRef.current = null;
+      void ctx.close().catch(() => {});
+    }
+    setAudioLevel(0);
+  }, []);
 
   const clearTimers = useCallback(() => {
     if (tickTimerRef.current !== null) {
@@ -110,6 +126,7 @@ export function useVoiceRecorder(options?: UseVoiceRecorderOptions) {
   }, []);
 
   const releaseTracks = useCallback(() => {
+    stopAudioMeter();
     const stream = streamRef.current;
     if (stream) {
       for (const track of stream.getTracks()) {
@@ -117,7 +134,7 @@ export function useVoiceRecorder(options?: UseVoiceRecorderOptions) {
       }
       streamRef.current = null;
     }
-  }, []);
+  }, [stopAudioMeter]);
 
   const cleanupMedia = useCallback(() => {
     clearTimers();
@@ -295,6 +312,37 @@ export function useVoiceRecorder(options?: UseVoiceRecorderOptions) {
       return { started: false, error: err };
     }
 
+    // Best-effort live microphone amplitude meter (zero impact if Web Audio unavailable)
+    try {
+      const AudioCtx = window.AudioContext;
+      if (AudioCtx) {
+        const audioCtx = new AudioCtx();
+        const source = audioCtx.createMediaStreamSource(stream);
+        const analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 256;
+        source.connect(analyser);
+        const dataArray = new Uint8Array(analyser.fftSize);
+        audioCtxRef.current = audioCtx;
+
+        const sampleLevel = () => {
+          if (!audioCtxRef.current) return;
+          analyser.getByteTimeDomainData(dataArray);
+          let sumSq = 0;
+          for (let i = 0; i < dataArray.length; i += 1) {
+            const sample = ((dataArray[i] ?? 128) - 128) / 128;
+            sumSq += sample * sample;
+          }
+          const rms = Math.sqrt(sumSq / dataArray.length);
+          const normalized = Math.min(1, rms * 4.5);
+          setAudioLevel((prev) => prev * 0.55 + normalized * 0.45);
+          levelRafRef.current = window.requestAnimationFrame(sampleLevel);
+        };
+        levelRafRef.current = window.requestAnimationFrame(sampleLevel);
+      }
+    } catch {
+      // Safe fallback: waveform animates with subtle listening state if AudioContext fails
+    }
+
     setIsRecording(true);
     setElapsedSeconds(0);
 
@@ -342,6 +390,7 @@ export function useVoiceRecorder(options?: UseVoiceRecorderOptions) {
     isRecording,
     elapsedSeconds,
     maxSeconds,
+    audioLevel,
     recorderError,
     clearRecorderError: () => setRecorderError(null),
     startRecording,

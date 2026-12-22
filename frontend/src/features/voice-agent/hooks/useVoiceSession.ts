@@ -5,10 +5,21 @@ import {
   synthesizeVoiceSpeech,
   transcribeVoiceAudio,
 } from '@/services/api/voice.api';
+import { useSimulationStore } from '@/stores/simulation.store';
 import { useVoiceStore } from '@/stores/voice.store';
-import type { VoiceMessage } from '../types/voice.types';
+import type {
+  VoiceComparisonSnapshot,
+  VoiceMessage,
+  VoicePlanningProposal,
+  VoiceReplyLanguage,
+} from '../types/voice.types';
 import { generateGroundedAdvisorReply } from '../utils/advisorResponses';
 import { buildPlanningContextSnapshot } from '../utils/planningContext';
+import { extractVoiceIntent } from '../utils/voiceIntentExtractor';
+import {
+  executeConfirmedVoiceProposal,
+  runHypotheticalWhatIfPreview,
+} from '../utils/voiceReoptimization';
 import { useAudioPlayback } from './useAudioPlayback';
 import {
   MAX_RECORDING_SECONDS,
@@ -32,6 +43,7 @@ import {
 export function useVoiceSession() {
   const isOpen = useVoiceStore((s) => s.isOpen);
   const isMinimized = useVoiceStore((s) => s.isMinimized);
+  const isExpanded = useVoiceStore((s) => s.isExpanded);
   const status = useVoiceStore((s) => s.status);
   const backendStatus = useVoiceStore((s) => s.backendStatus);
   const health = useVoiceStore((s) => s.health);
@@ -73,7 +85,8 @@ export function useVoiceSession() {
       const store = useVoiceStore.getState();
       store.setPlayingMessageId(null);
       if (store.status === 'speaking') {
-        store.transitionStatus('ready');
+        const hasPending = store.pendingProposalPreview?.status === 'pending';
+        store.transitionStatus(hasPending ? 'awaiting_confirmation' : 'ready');
       }
     },
     onPlaybackError: (messageId, msg) => {
@@ -81,10 +94,94 @@ export function useVoiceSession() {
       store.setPlayingMessageId(null);
       store.updateMessageTts(messageId, { ttsStatus: 'failed', ttsError: msg });
       if (store.status === 'speaking') {
-        store.transitionStatus('ready');
+        const hasPending = store.pendingProposalPreview?.status === 'pending';
+        store.transitionStatus(hasPending ? 'awaiting_confirmation' : 'ready');
       }
     },
   });
+
+  const emitAdvisorReply = useCallback(
+    async (params: {
+      text: string;
+      replyLanguage: VoiceReplyLanguage;
+      source: 'speech' | 'text';
+      groundingSummary: string;
+      comparison?: VoiceComparisonSnapshot | null;
+      generation: number;
+      signal: AbortSignal;
+      afterState: 'ready' | 'awaiting_confirmation';
+    }) => {
+      const shouldSynthesize =
+        !useVoiceStore.getState().isMuted &&
+        Boolean(useVoiceStore.getState().health?.providers.ttsConfigured);
+
+      const advisorMessage = useVoiceStore.getState().appendMessage({
+        role: 'advisor',
+        text: params.text,
+        languageCode: params.replyLanguage,
+        source: params.source,
+        audio: null,
+        ttsStatus: shouldSynthesize ? 'loading' : 'skipped',
+        groundingSummary: params.groundingSummary,
+        comparison: params.comparison ?? null,
+      });
+
+      if (!shouldSynthesize) {
+        useVoiceStore.getState().transitionStatus(params.afterState);
+        return;
+      }
+
+      try {
+        const ttsResult = await synthesizeVoiceSpeech({
+          text: params.text,
+          languageCode: params.replyLanguage,
+          signal: params.signal,
+        });
+
+        if (
+          useVoiceStore.getState().sessionGeneration !== params.generation ||
+          params.signal.aborted
+        ) {
+          return;
+        }
+
+        useVoiceStore.getState().updateMessageTts(advisorMessage.id, {
+          ttsStatus: 'ready',
+          audio: ttsResult.audio,
+          ttsRequestId: ttsResult.requestId,
+        });
+
+        const playOutcome = await playback.playMessage(advisorMessage.id, ttsResult.audio);
+        if (useVoiceStore.getState().sessionGeneration !== params.generation) {
+          playback.stop();
+          return;
+        }
+        if (playOutcome.autoplayBlocked) {
+          useVoiceStore.getState().setAutoplayBlockedMessageId(advisorMessage.id);
+          useVoiceStore.getState().transitionStatus(params.afterState);
+        } else if (!playOutcome.started) {
+          useVoiceStore.getState().transitionStatus(params.afterState);
+        }
+      } catch (ttsError) {
+        if (
+          useVoiceStore.getState().sessionGeneration !== params.generation ||
+          params.signal.aborted ||
+          (isVoiceApiClientError(ttsError) && ttsError.code === 'ABORTED')
+        ) {
+          return;
+        }
+        const message = isVoiceApiClientError(ttsError)
+          ? ttsError.message
+          : 'Voice playback synthesis failed. The text response and calculation are preserved above.';
+        useVoiceStore.getState().updateMessageTts(advisorMessage.id, {
+          ttsStatus: 'failed',
+          ttsError: message,
+        });
+        useVoiceStore.getState().transitionStatus(params.afterState);
+      }
+    },
+    [playback],
+  );
 
   const checkHealth = useCallback(async () => {
     const store = useVoiceStore.getState();
@@ -157,79 +254,183 @@ export function useVoiceSession() {
 
       // Read fresh planning/simulation/return context on demand — never duplicated
       const contextSnapshot = buildPlanningContextSnapshot();
-      const reply = generateGroundedAdvisorReply(params.ownerText, contextSnapshot);
+      const intent = extractVoiceIntent(params.ownerText, contextSnapshot);
 
-      const shouldSynthesize =
-        !useVoiceStore.getState().isMuted &&
-        Boolean(useVoiceStore.getState().health?.providers.ttsConfigured);
-
-      const advisorMessage = useVoiceStore.getState().appendMessage({
-        role: 'advisor',
-        text: reply.text,
-        languageCode: reply.replyLanguage,
-        source: params.source,
-        audio: null,
-        ttsStatus: shouldSynthesize ? 'loading' : 'skipped',
-        groundingSummary: reply.groundingSummary,
-      });
-
-      if (!shouldSynthesize) {
-        useVoiceStore.getState().transitionStatus('ready');
+      // 1. Spoken "yes" / "no" must never bypass explicit button confirmation
+      if (intent.kind === 'confirmation_attempt' || intent.kind === 'rejection_attempt') {
+        const pending = useVoiceStore.getState().pendingProposalPreview;
+        const hasPending = pending?.status === 'pending';
+        const replyText = hasPending
+          ? 'Spoken confirmations do not bypass human-in-the-loop controls. Please click Confirm & Recalculate or Reject on the proposal card below.'
+          : 'There is no pending planning proposal to confirm or reject right now.';
+        await emitAdvisorReply({
+          text: replyText,
+          replyLanguage: 'en-IN',
+          source: params.source,
+          groundingSummary: 'Explicit confirmation policy',
+          generation: params.generation,
+          signal: params.signal,
+          afterState: hasPending ? 'awaiting_confirmation' : 'ready',
+        });
         return;
       }
 
-      try {
-        const ttsResult = await synthesizeVoiceSpeech({
-          text: reply.text,
-          languageCode: reply.replyLanguage,
+      // 2. Ambiguous or unsupported operational instructions
+      if (intent.kind === 'ambiguous' || intent.kind === 'unsupported') {
+        await emitAdvisorReply({
+          text:
+            intent.clarificationMessage ??
+            'I could not safely map that instruction to a supported planning field. Please specify an exact supported value and unit.',
+          replyLanguage: 'en-IN',
+          source: params.source,
+          groundingSummary: `Deterministic demo intent · ${intent.kind}`,
+          generation: params.generation,
           signal: params.signal,
+          afterState:
+            useVoiceStore.getState().pendingProposalPreview?.status === 'pending'
+              ? 'awaiting_confirmation'
+              : 'ready',
         });
-
-        // Guard against late response after End Conversation
-        if (
-          useVoiceStore.getState().sessionGeneration !== params.generation ||
-          params.signal.aborted
-        ) {
-          return;
-        }
-
-        useVoiceStore.getState().updateMessageTts(advisorMessage.id, {
-          ttsStatus: 'ready',
-          audio: ttsResult.audio,
-          ttsRequestId: ttsResult.requestId,
-        });
-
-        // Play audio via HTMLAudioElement; if autoplay blocked, expose manual Play button
-        const playOutcome = await playback.playMessage(advisorMessage.id, ttsResult.audio);
-        if (useVoiceStore.getState().sessionGeneration !== params.generation) {
-          playback.stop();
-          return;
-        }
-        if (playOutcome.autoplayBlocked) {
-          useVoiceStore.getState().setAutoplayBlockedMessageId(advisorMessage.id);
-          useVoiceStore.getState().transitionStatus('ready');
-        } else if (!playOutcome.started) {
-          useVoiceStore.getState().transitionStatus('ready');
-        }
-      } catch (ttsError) {
-        if (
-          useVoiceStore.getState().sessionGeneration !== params.generation ||
-          params.signal.aborted ||
-          (isVoiceApiClientError(ttsError) && ttsError.code === 'ABORTED')
-        ) {
-          return;
-        }
-        const message = isVoiceApiClientError(ttsError)
-          ? ttsError.message
-          : 'Voice playback synthesis failed. The text response is preserved above.';
-        useVoiceStore.getState().updateMessageTts(advisorMessage.id, {
-          ttsStatus: 'failed',
-          ttsError: message,
-        });
-        useVoiceStore.getState().transitionStatus('ready');
+        return;
       }
+
+      // 3. Hypothetical what-if preview (STRICTLY non-mutating)
+      if (intent.kind === 'hypothetical_what_if') {
+        const simState = useSimulationStore.getState();
+        if (!simState.currentRequest || !simState.currentResponse) {
+          await emitAdvisorReply({
+            text: 'No active simulation exists yet. Please click Simulate Transportation Plan in Fleet Planning first so I can run a hypothetical preview.',
+            replyLanguage: 'en-IN',
+            source: params.source,
+            groundingSummary: 'Hypothetical preview · No active simulation',
+            generation: params.generation,
+            signal: params.signal,
+            afterState: 'ready',
+          });
+          return;
+        }
+        try {
+          const preview = runHypotheticalWhatIfPreview(
+            simState.currentRequest,
+            simState.currentResponse,
+            intent.changes,
+          );
+          await emitAdvisorReply({
+            text: preview.explanation,
+            replyLanguage: 'en-IN',
+            source: params.source,
+            groundingSummary: 'Hypothetical preview · Deterministic evaluator (not applied)',
+            comparison: preview.comparison,
+            generation: params.generation,
+            signal: params.signal,
+            afterState:
+              useVoiceStore.getState().pendingProposalPreview?.status === 'pending'
+                ? 'awaiting_confirmation'
+                : 'ready',
+          });
+        } catch (err) {
+          await emitAdvisorReply({
+            text:
+              err instanceof Error
+                ? `Could not evaluate hypothetical scenario: ${err.message}`
+                : 'Could not evaluate hypothetical scenario.',
+            replyLanguage: 'en-IN',
+            source: params.source,
+            groundingSummary: 'Hypothetical preview error',
+            generation: params.generation,
+            signal: params.signal,
+            afterState: 'ready',
+          });
+        }
+        return;
+      }
+
+      // 4. Explicit operational change request -> create unconfirmed proposal
+      if (intent.kind === 'operational_change') {
+        if (!contextSnapshot.hasSimulation || !contextSnapshot.simulationId) {
+          await emitAdvisorReply({
+            text: 'No active simulation exists yet, so I cannot propose an operational update. Run Simulate Transportation Plan in Fleet Planning first.',
+            replyLanguage: 'en-IN',
+            source: params.source,
+            groundingSummary: 'No active simulation',
+            generation: params.generation,
+            signal: params.signal,
+            afterState: 'ready',
+          });
+          return;
+        }
+
+        const warnings: string[] = [];
+        if (contextSnapshot.isSimulationOutdated) {
+          warnings.push(
+            'Current simulation inputs are outdated; recalculate manually before confirming this proposal.',
+          );
+        }
+        if (contextSnapshot.hasActiveDispatchForShipment) {
+          warnings.push(
+            `Shipment ${contextSnapshot.shipmentId ?? ''} already has an active approved dispatch assignment. Approved truck/driver records are immutable and cannot be replaced via voice.`,
+          );
+        }
+
+        const proposal: VoicePlanningProposal = {
+          proposalId: `VPROP-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`,
+          sessionId: useVoiceStore.getState().sessionId ?? 'local',
+          source: params.source === 'speech' ? 'voice' : 'text',
+          transcript: params.ownerText,
+          baseSimulationId: contextSnapshot.simulationId,
+          basePlanningRevision: contextSnapshot.planningRevision,
+          shipmentId: contextSnapshot.shipmentId,
+          changes: intent.changes,
+          rejectedFields: intent.rejectedFields,
+          warnings,
+          interpretationSource: 'deterministic',
+          status: 'pending',
+          confirmationRequired: true,
+          createdAt: new Date().toISOString(),
+          hasActiveApprovedDispatch: contextSnapshot.hasActiveDispatchForShipment,
+        };
+
+        useVoiceStore.getState().setPendingProposalPreview(proposal);
+
+        const changeSummary = intent.changes
+          .map(
+            (c) =>
+              `${c.label} from ${c.previousValue ?? 'unset'} to ${c.proposedValue} ${c.unit}`,
+          )
+          .join(', ');
+
+        const replyText = contextSnapshot.hasActiveDispatchForShipment
+          ? `I prepared a proposal to change ${changeSummary}, but shipment ${contextSnapshot.shipmentId ?? ''} already has an approved dispatch assignment. Confirmation is blocked until that assignment is reviewed.`
+          : `I prepared a proposal to update ${changeSummary}. Nothing has changed yet. Click Confirm & Recalculate on the proposal card below to apply it, or Reject to keep your current plan.`;
+
+        await emitAdvisorReply({
+          text: replyText,
+          replyLanguage: 'en-IN',
+          source: params.source,
+          groundingSummary: 'Deterministic demo intent · Confirmation required',
+          generation: params.generation,
+          signal: params.signal,
+          afterState: 'awaiting_confirmation',
+        });
+        return;
+      }
+
+      // 5. Informational / advisory questions (Phase 06B grounded responder)
+      const reply = generateGroundedAdvisorReply(params.ownerText, contextSnapshot);
+      await emitAdvisorReply({
+        text: reply.text,
+        replyLanguage: reply.replyLanguage,
+        source: params.source,
+        groundingSummary: reply.groundingSummary,
+        generation: params.generation,
+        signal: params.signal,
+        afterState:
+          useVoiceStore.getState().pendingProposalPreview?.status === 'pending'
+            ? 'awaiting_confirmation'
+            : 'ready',
+      });
     },
-    [playback],
+    [emitAdvisorReply],
   );
 
   const processRecordedAudio = useCallback(
@@ -503,6 +704,110 @@ export function useVoiceSession() {
     useVoiceStore.getState().minimizeDrawer();
   }, [recorder]);
 
+  const handleConfirmProposal = useCallback(
+    async (proposal: VoicePlanningProposal) => {
+      if (inFlightRef.current || proposal.status !== 'pending') {
+        return;
+      }
+
+      // Never record during critical confirmation execution
+      if (recorder.isRecording) {
+        recorder.cancelRecording();
+      }
+      playback.stop();
+
+      inFlightRef.current = true;
+      const generation = useVoiceStore.getState().sessionGeneration;
+      const controller = new AbortController();
+      requestAbortRef.current = controller;
+
+      useVoiceStore.getState().updateProposalStatus(proposal.proposalId, 'applying');
+      useVoiceStore.getState().transitionStatus('recalculating');
+
+      try {
+        const liveContext = buildPlanningContextSnapshot();
+        const result = await executeConfirmedVoiceProposal(proposal, liveContext);
+
+        // Even if the user ended the voice session during apply, never silently undo
+        // an already-committed revision — only skip UI TTS playback if cancelled.
+        if (!result.ok) {
+          useVoiceStore.getState().updateProposalStatus(
+            proposal.proposalId,
+            result.status === 'stale' ? 'stale' : 'failed',
+            { errorMessage: result.error },
+          );
+          if (useVoiceStore.getState().sessionGeneration === generation) {
+            useVoiceStore.getState().appendMessage({
+              role: 'advisor',
+              text: result.error ?? 'Could not apply the proposed update. Your original plan is unchanged.',
+              languageCode: 'en-IN',
+              source: proposal.source === 'voice' ? 'speech' : 'text',
+              audio: null,
+              ttsStatus: 'skipped',
+              groundingSummary:
+                result.status === 'stale' ? 'Stale proposal rejected' : 'Update blocked',
+            });
+            useVoiceStore.getState().transitionStatus('ready');
+          }
+          return;
+        }
+
+        useVoiceStore.getState().updateProposalStatus(proposal.proposalId, 'applied', {
+          appliedRevisionId: result.revisionId,
+        });
+
+        if (useVoiceStore.getState().sessionGeneration !== generation) {
+          return;
+        }
+
+        await emitAdvisorReply({
+          text:
+            result.explanation ??
+            'The transportation plan has been recalculated using the shared evaluator.',
+          replyLanguage: 'en-IN',
+          source: proposal.source === 'voice' ? 'speech' : 'text',
+          groundingSummary: `Shared evaluator · ${result.revisionId ?? 'Revision committed'}`,
+          comparison: result.comparison ?? null,
+          generation,
+          signal: controller.signal,
+          afterState: 'ready',
+        });
+      } finally {
+        if (requestAbortRef.current === controller) {
+          requestAbortRef.current = null;
+        }
+        inFlightRef.current = false;
+      }
+    },
+    [emitAdvisorReply, playback, recorder],
+  );
+
+  const handleRejectProposal = useCallback((proposal: VoicePlanningProposal) => {
+    if (proposal.status !== 'pending') {
+      return;
+    }
+    useVoiceStore.getState().updateProposalStatus(proposal.proposalId, 'rejected');
+    useVoiceStore.getState().appendMessage({
+      role: 'advisor',
+      text: 'Okay, I rejected that proposed change. Your active transportation plan, strategy recommendation, and financial figures remain unchanged.',
+      languageCode: 'en-IN',
+      source: proposal.source === 'voice' ? 'speech' : 'text',
+      audio: null,
+      ttsStatus: 'skipped',
+      groundingSummary: 'Proposal rejected · No revision applied',
+    });
+    if (useVoiceStore.getState().status === 'awaiting_confirmation') {
+      useVoiceStore.getState().transitionStatus('ready');
+    }
+  }, []);
+
+  const handleDismissProposal = useCallback(() => {
+    useVoiceStore.getState().setPendingProposalPreview(null);
+    if (useVoiceStore.getState().status === 'awaiting_confirmation') {
+      useVoiceStore.getState().transitionStatus('ready');
+    }
+  }, []);
+
   const handleEndSession = useCallback(() => {
     recorder.cancelRecording();
     playback.stop();
@@ -511,6 +816,38 @@ export function useVoiceSession() {
     lastTextRef.current = null;
     useVoiceStore.getState().endSession();
   }, [abortActiveRequests, playback, recorder]);
+
+  // Automatically mark a pending voice proposal stale if manual planning changes occur
+  const activeSimId = useSimulationStore((s) => s.currentResponse?.simulationId ?? null);
+  const activeRevCount = useSimulationStore((s) => s.revisions.length);
+  const activeSimOutdated = useSimulationStore((s) => s.isOutdated);
+  const activeShipmentId = useSimulationStore(
+    (s) => s.currentRequest?.shipment.shipmentId ?? null,
+  );
+
+  useEffect(() => {
+    const proposal = useVoiceStore.getState().pendingProposalPreview;
+    if (!proposal || proposal.status !== 'pending') {
+      return;
+    }
+    const mismatchedSim =
+      proposal.baseSimulationId !== null && activeSimId !== proposal.baseSimulationId;
+    const mismatchedRev = activeRevCount !== proposal.basePlanningRevision;
+    const mismatchedShipment =
+      proposal.shipmentId !== null && activeShipmentId !== proposal.shipmentId;
+
+    if (mismatchedSim || mismatchedRev || mismatchedShipment || activeSimOutdated) {
+      useVoiceStore.getState().updateProposalStatus(proposal.proposalId, 'stale', {
+        warnings: [
+          ...proposal.warnings,
+          'Planning state changed manually while this proposal was pending. Please generate a fresh proposal.',
+        ],
+      });
+      if (useVoiceStore.getState().status === 'awaiting_confirmation') {
+        useVoiceStore.getState().transitionStatus('ready');
+      }
+    }
+  }, [activeSimId, activeRevCount, activeSimOutdated, activeShipmentId]);
 
   const handleCloseDrawer = useCallback(() => {
     if (recorder.isRecording) {
@@ -535,6 +872,7 @@ export function useVoiceSession() {
   return {
     isOpen,
     isMinimized,
+    isExpanded,
     status,
     backendStatus,
     health,
@@ -553,6 +891,7 @@ export function useVoiceSession() {
     checkHealth,
     openDrawer: useVoiceStore.getState().openDrawer,
     restoreDrawer: useVoiceStore.getState().restoreDrawer,
+    toggleExpanded: useVoiceStore.getState().toggleExpanded,
     setLanguagePreference: useVoiceStore.getState().setLanguagePreference,
     handleStartRecording,
     handleStopAndSend,
@@ -563,5 +902,8 @@ export function useVoiceSession() {
     handleMinimize,
     handleEndSession,
     handleCloseDrawer,
+    handleConfirmProposal,
+    handleRejectProposal,
+    handleDismissProposal,
   };
 }

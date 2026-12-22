@@ -12,6 +12,7 @@ import {
   RegionalDemandSummary,
   useFreightData,
 } from '@/features/freight-demand';
+import { formatPickupWindow } from '@/utils';
 import type { FreightOpportunity } from '@/types';
 
 /**
@@ -87,8 +88,8 @@ export function Dashboard() {
         hasError={status === 'error'}
       />
 
-      {/* Primary map-first workspace (~72% map / ~28% freight explorer) */}
-      <div className="grid grid-cols-1 gap-3.5 xl:h-[calc(100vh-270px)] xl:min-h-[500px] xl:grid-cols-[minmax(0,1fr)_360px]">
+      {/* Primary map-first workspace (~70% map / ~30% freight explorer) */}
+      <div className="grid grid-cols-1 gap-3.5 xl:h-[calc(100vh-248px)] xl:min-h-[500px] xl:grid-cols-[minmax(0,7fr)_minmax(340px,3fr)]">
         <MapView
           initialCenter={DEFAULT_OVERVIEW_CENTER}
           initialZoom={DEFAULT_OVERVIEW_ZOOM}
@@ -96,6 +97,31 @@ export function Dashboard() {
           demandGeoJson={demandGeoJson}
           selectedDestinationGeoJson={selectedDestinationGeoJson}
           selectedFreightId={selectedFreightId}
+          selectedFreightDetails={
+            selectedFreight
+              ? {
+                  id: selectedFreight.id,
+                  origin: selectedFreight.origin,
+                  destination: selectedFreight.destination,
+                  cargoCategory: selectedFreight.cargoCategory,
+                  weightKg: selectedFreight.weightKg,
+                  quotedRevenueInr: selectedFreight.quotedRevenueInr,
+                  availabilityStatus: selectedFreight.availabilityStatus,
+                  pickupWindowLabel: formatPickupWindow(
+                    selectedFreight.pickupWindowStart,
+                    selectedFreight.pickupWindowEnd,
+                  ),
+                  dataSourceLabel: selectedFreight.dataSource,
+                  isSynthetic: selectedFreight.isSynthetic,
+                }
+              : null
+          }
+          onPlanSelectedFreight={(id) => {
+            const target = opportunities.find((f) => f.id === id);
+            if (target) {
+              handlePlanShipment(target);
+            }
+          }}
           layerVisibility={layerVisibility}
           focusTarget={focusTarget}
           regions={REGION_DEFINITIONS}

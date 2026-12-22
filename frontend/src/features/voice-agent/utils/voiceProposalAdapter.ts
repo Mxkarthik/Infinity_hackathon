@@ -1,17 +1,27 @@
 import type {
   BackendTripParamsInput,
+  SupportedVoiceUpdateField,
   VoicePlanningContextSnapshot,
+  VoicePlanningProposal,
   VoiceProposalFieldChange,
-  VoiceProposalPreview,
 } from '../types/voice.types';
+
+export const ALLOWED_FRONTEND_UPDATE_FIELDS: ReadonlySet<SupportedVoiceUpdateField> =
+  new Set<SupportedVoiceUpdateField>([
+    'deliveryAllowanceMinutes',
+    'dieselPriceInrPerLitre',
+    'mileageOverrideKmPerLitre',
+    'freightRevenueInr',
+    'confirmedCargoKg',
+    'driverVariableCostInrPerHour',
+    'loadingAndHandlingInr',
+    'maxBudgetInr',
+  ]);
 
 const ALLOWED_BACKEND_FIELDS = new Set([
   'maxDurationHours',
   'dieselPriceInr',
   'mileageKmpl',
-  'objective',
-  'origin',
-  'destination',
 ]);
 
 const DERIVED_OR_FORBIDDEN_FIELDS = new Set([
@@ -28,22 +38,149 @@ const DERIVED_OR_FORBIDDEN_FIELDS = new Set([
   'distanceKm',
   'travelDurationMinutes',
   'routeGeometry',
+  'recommendedStrategy',
+  'recommendedStrategyId',
+  'contributionMarginPercent',
 ]);
 
+const UNSUPPORTED_MUTATION_FIELDS = new Set([
+  'origin',
+  'destination',
+  'objective',
+  'dieselPriceDeltaInr',
+  'previousMileageKmpl',
+]);
+
+export interface FieldValidationRule {
+  label: string;
+  unit: string;
+  min: number;
+  max: number;
+  allowZero?: boolean;
+}
+
+export const FIELD_VALIDATION_RULES: Record<
+  SupportedVoiceUpdateField,
+  FieldValidationRule
+> = {
+  deliveryAllowanceMinutes: {
+    label: 'Delivery allowance',
+    unit: 'minutes',
+    min: 1,
+    max: 4320,
+  },
+  dieselPriceInrPerLitre: {
+    label: 'Diesel price',
+    unit: 'INR/litre',
+    min: 20,
+    max: 300,
+  },
+  mileageOverrideKmPerLitre: {
+    label: 'Vehicle mileage',
+    unit: 'km/litre',
+    min: 0.5,
+    max: 40,
+  },
+  freightRevenueInr: {
+    label: 'Freight revenue',
+    unit: 'INR',
+    min: 0,
+    max: 10_000_000,
+    allowZero: true,
+  },
+  confirmedCargoKg: {
+    label: 'Confirmed cargo weight',
+    unit: 'kg',
+    min: 1,
+    max: 100_000,
+  },
+  driverVariableCostInrPerHour: {
+    label: 'Driver variable cost',
+    unit: 'INR/hour',
+    min: 0,
+    max: 50_000,
+    allowZero: true,
+  },
+  loadingAndHandlingInr: {
+    label: 'Handling expenditure',
+    unit: 'INR',
+    min: 0,
+    max: 1_000_000,
+    allowZero: true,
+  },
+  maxBudgetInr: {
+    label: 'Maximum budget',
+    unit: 'INR',
+    min: 1,
+    max: 10_000_000,
+  },
+};
+
+export function getPreviousValueForField(
+  field: SupportedVoiceUpdateField,
+  ctx: VoicePlanningContextSnapshot,
+): number | null {
+  switch (field) {
+    case 'deliveryAllowanceMinutes':
+      return ctx.deliveryAllowanceMinutes;
+    case 'dieselPriceInrPerLitre':
+      return ctx.dieselPriceInrPerLitre;
+    case 'mileageOverrideKmPerLitre':
+      return ctx.mileageOverrideKmPerLitre ?? ctx.selectedVehicleMileageKmPerLitre;
+    case 'freightRevenueInr':
+      return ctx.freightRevenueInr;
+    case 'confirmedCargoKg':
+      return ctx.confirmedCargoKg;
+    case 'driverVariableCostInrPerHour':
+      return ctx.driverVariableCostInrPerHour;
+    case 'loadingAndHandlingInr':
+      return ctx.loadingAndHandlingInr;
+    case 'maxBudgetInr':
+      return ctx.maxBudgetInr;
+  }
+}
+
+export function validateFieldValue(
+  field: string,
+  value: unknown,
+): { valid: true; normalized: number } | { valid: false; reason: string } {
+  if (!ALLOWED_FRONTEND_UPDATE_FIELDS.has(field as SupportedVoiceUpdateField)) {
+    return { valid: false, reason: `Field "${field}" is not supported for updates.` };
+  }
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return { valid: false, reason: `${field} must be a finite numeric value.` };
+  }
+  const rule = FIELD_VALIDATION_RULES[field as SupportedVoiceUpdateField];
+  if (!rule.allowZero && value <= 0) {
+    return { valid: false, reason: `${rule.label} must be greater than zero.` };
+  }
+  if (value < rule.min || value > rule.max) {
+    return {
+      valid: false,
+      reason: `${rule.label} must be between ${rule.min} and ${rule.max} ${rule.unit}.`,
+    };
+  }
+  const normalized =
+    field === 'deliveryAllowanceMinutes' || field === 'confirmedCargoKg'
+      ? Math.round(value)
+      : Math.round(value * 100) / 100;
+  return { valid: true, normalized };
+}
+
 /**
- * Read-only Phase 06C contract adapter that converts backend `TripParamsSchema`
- * fields into validated frontend planning-field previews.
- *
- * Strictly enforces:
- * - unit conversion (`maxDurationHours * 60` -> `deliveryAllowanceMinutes`)
- * - allowlisted fields only (rejects derived financial/routing values)
- * - numeric bounds & finite checks
- * - zero store mutation during Phase 06B
+ * Converts backend `TripParamsSchema` fields into validated Phase 06C proposals.
+ * Explicitly rejects derived metrics AND out-of-scope mutations (origin, destination, objective).
  */
 export function adaptVoiceTripParamsToProposal(
   params: BackendTripParamsInput,
   context: VoicePlanningContextSnapshot,
-): VoiceProposalPreview {
+  meta?: {
+    sessionId?: string;
+    source?: 'voice' | 'text';
+    transcript?: string;
+    interpretationSource?: 'deterministic' | 'sarvam_nlu';
+  },
+): VoicePlanningProposal {
   const changes: VoiceProposalFieldChange[] = [];
   const rejectedFields: Array<{ field: string; reason: string }> = [];
   const warnings: string[] = [];
@@ -56,7 +193,15 @@ export function adaptVoiceTripParamsToProposal(
     if (DERIVED_OR_FORBIDDEN_FIELDS.has(key)) {
       rejectedFields.push({
         field: key,
-        reason: 'Derived routing/financial outputs cannot be proposed by voice.',
+        reason: 'Derived routing/financial outputs cannot be modified directly by voice.',
+      });
+      continue;
+    }
+
+    if (UNSUPPORTED_MUTATION_FIELDS.has(key)) {
+      rejectedFields.push({
+        field: key,
+        reason: `"${key}" changes require extra route/freight validation outside Phase 06C MVP.`,
       });
       continue;
     }
@@ -64,7 +209,7 @@ export function adaptVoiceTripParamsToProposal(
     if (!ALLOWED_BACKEND_FIELDS.has(key)) {
       rejectedFields.push({
         field: key,
-        reason: 'Unsupported planning field in Phase 06C preview allowlist.',
+        reason: 'Unsupported planning field in Phase 06C allowlist.',
       });
       continue;
     }
@@ -77,118 +222,86 @@ export function adaptVoiceTripParamsToProposal(
         });
         continue;
       }
-      const convertedMinutes = Math.round(rawValue * 60);
+      const minutes = Math.round(rawValue * 60);
       changes.push({
         backendField: 'maxDurationHours',
+        field: 'deliveryAllowanceMinutes',
         frontendField: 'deliveryAllowanceMinutes',
-        label: 'Delivery allowance',
-        previousValue: context.deliveryAllowanceMinutes,
-        proposedValue: convertedMinutes,
+        label: FIELD_VALIDATION_RULES.deliveryAllowanceMinutes.label,
+        previousValue: getPreviousValueForField('deliveryAllowanceMinutes', context),
+        proposedValue: minutes,
         unit: 'minutes',
       });
       continue;
     }
 
     if (key === 'dieselPriceInr') {
-      if (typeof rawValue !== 'number' || !Number.isFinite(rawValue) || rawValue < 20 || rawValue > 300) {
-        rejectedFields.push({
-          field: key,
-          reason: 'dieselPriceInr must be a finite INR/litre value between 20 and 300.',
-        });
+      const check = validateFieldValue('dieselPriceInrPerLitre', rawValue);
+      if (!check.valid) {
+        rejectedFields.push({ field: key, reason: check.reason });
         continue;
       }
       changes.push({
         backendField: 'dieselPriceInr',
+        field: 'dieselPriceInrPerLitre',
         frontendField: 'dieselPriceInrPerLitre',
-        label: 'Diesel price',
-        previousValue: context.dieselPriceInrPerLitre,
-        proposedValue: Math.round(rawValue * 100) / 100,
+        label: FIELD_VALIDATION_RULES.dieselPriceInrPerLitre.label,
+        previousValue: getPreviousValueForField('dieselPriceInrPerLitre', context),
+        proposedValue: check.normalized,
         unit: 'INR/litre',
       });
       continue;
     }
 
     if (key === 'mileageKmpl') {
-      if (typeof rawValue !== 'number' || !Number.isFinite(rawValue) || rawValue < 0.5 || rawValue > 40) {
-        rejectedFields.push({
-          field: key,
-          reason: 'mileageKmpl must be a finite number between 0.5 and 40 km/l.',
-        });
+      const check = validateFieldValue('mileageOverrideKmPerLitre', rawValue);
+      if (!check.valid) {
+        rejectedFields.push({ field: key, reason: check.reason });
         continue;
       }
       changes.push({
         backendField: 'mileageKmpl',
+        field: 'mileageOverrideKmPerLitre',
         frontendField: 'mileageOverrideKmPerLitre',
-        label: 'Vehicle mileage override',
-        previousValue: null,
-        proposedValue: Math.round(rawValue * 100) / 100,
+        label: FIELD_VALIDATION_RULES.mileageOverrideKmPerLitre.label,
+        previousValue: getPreviousValueForField('mileageOverrideKmPerLitre', context),
+        proposedValue: check.normalized,
         unit: 'km/litre',
-      });
-      continue;
-    }
-
-    if (key === 'objective') {
-      const allowed = new Set(['min_cost', 'min_time', 'max_profit', 'balanced']);
-      if (typeof rawValue !== 'string' || !allowed.has(rawValue)) {
-        rejectedFields.push({
-          field: key,
-          reason: 'Unsupported optimization objective.',
-        });
-        continue;
-      }
-      changes.push({
-        backendField: 'objective',
-        frontendField: 'objective',
-        label: 'Optimization objective',
-        previousValue: 'minimize_incremental_cost',
-        proposedValue: rawValue,
-        unit: 'mode',
-      });
-      continue;
-    }
-
-    if (key === 'origin' || key === 'destination') {
-      if (typeof rawValue !== 'string' || !rawValue.trim() || rawValue.length > 120) {
-        rejectedFields.push({
-          field: key,
-          reason: `${key} must be a non-empty hub string up to 120 characters.`,
-        });
-        continue;
-      }
-      changes.push({
-        backendField: key,
-        frontendField: key,
-        label: key === 'origin' ? 'Origin hub' : 'Destination hub',
-        previousValue: key === 'origin' ? context.origin : context.destination,
-        proposedValue: rawValue.trim(),
-        unit: 'hub',
       });
     }
   }
 
   if (!context.hasSimulation) {
     warnings.push(
-      'No base simulation exists yet; applying changes will require running Fleet Planning simulation first.',
+      'No active simulation exists yet. Run Simulate Transportation Plan in Fleet Planning before confirming updates.',
     );
   } else if (context.isSimulationOutdated) {
     warnings.push(
-      'Base simulation is outdated; recalculate before confirming any voice proposal.',
+      'Current simulation is outdated; recalculate manually before confirming a voice proposal.',
     );
   }
 
-  if (changes.length > 0) {
+  if (context.hasActiveDispatchForShipment) {
     warnings.push(
-      'Read-only preview only. Voice-driven state confirmation and reoptimization connect in Phase 06C.',
+      `Shipment ${context.shipmentId ?? ''} already has an approved dispatch assignment. Approved truck/driver records are immutable and cannot be replaced via voice.`,
     );
   }
 
   return {
-    proposalId: `VPROP-${Date.now().toString(36).toUpperCase()}`,
+    proposalId: `VPROP-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`,
+    sessionId: meta?.sessionId ?? 'local',
+    source: meta?.source ?? 'text',
+    transcript: meta?.transcript ?? '',
     baseSimulationId: context.simulationId,
-    status: 'preview_pending_phase_06c',
+    basePlanningRevision: context.planningRevision,
+    shipmentId: context.shipmentId,
     changes,
     rejectedFields,
     warnings,
-    createdAtIso: new Date().toISOString(),
+    interpretationSource: meta?.interpretationSource ?? 'deterministic',
+    status: 'pending',
+    confirmationRequired: true,
+    createdAt: new Date().toISOString(),
+    hasActiveApprovedDispatch: context.hasActiveDispatchForShipment,
   };
 }

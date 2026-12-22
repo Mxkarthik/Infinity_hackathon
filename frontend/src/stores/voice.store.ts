@@ -7,7 +7,8 @@ import {
   type VoiceHealthResponse,
   type VoiceLanguageOption,
   type VoiceMessage,
-  type VoiceProposalPreview,
+  type VoicePlanningProposal,
+  type VoiceProposalStatus,
   type VoiceSessionState,
   type VoiceTtsStatus,
 } from '@/features/voice-agent/types/voice.types';
@@ -19,6 +20,7 @@ function createSessionId(): string {
 export interface VoiceStoreState {
   isOpen: boolean;
   isMinimized: boolean;
+  isExpanded: boolean;
   sessionId: string | null;
   sessionStartedAtIso: string | null;
   /** Incremented whenever a session starts or ends so late async responses are ignored */
@@ -31,7 +33,7 @@ export interface VoiceStoreState {
   messages: VoiceMessage[];
   isMuted: boolean;
   error: VoiceErrorState | null;
-  pendingProposalPreview: VoiceProposalPreview | null;
+  pendingProposalPreview: VoicePlanningProposal | null;
   autoplayBlockedMessageId: string | null;
   playingMessageId: string | null;
 
@@ -39,6 +41,8 @@ export interface VoiceStoreState {
   closeDrawer: () => void;
   minimizeDrawer: () => void;
   restoreDrawer: () => void;
+  toggleExpanded: () => void;
+  setExpanded: (expanded: boolean) => void;
   startSession: () => string;
   endSession: () => void;
   transitionStatus: (next: VoiceSessionState) => boolean;
@@ -64,7 +68,12 @@ export interface VoiceStoreState {
   setMuted: (muted: boolean) => void;
   setError: (error: VoiceErrorState | null) => void;
   clearError: () => void;
-  setPendingProposalPreview: (preview: VoiceProposalPreview | null) => void;
+  setPendingProposalPreview: (preview: VoicePlanningProposal | null) => void;
+  updateProposalStatus: (
+    proposalId: string,
+    status: VoiceProposalStatus,
+    extra?: { errorMessage?: string; appliedRevisionId?: string; warnings?: string[] },
+  ) => void;
   setAutoplayBlockedMessageId: (messageId: string | null) => void;
   setPlayingMessageId: (messageId: string | null) => void;
 }
@@ -72,6 +81,7 @@ export interface VoiceStoreState {
 export const useVoiceStore = create<VoiceStoreState>((set, get) => ({
   isOpen: false,
   isMinimized: false,
+  isExpanded: false,
   sessionId: null,
   sessionStartedAtIso: null,
   sessionGeneration: 0,
@@ -97,6 +107,7 @@ export const useVoiceStore = create<VoiceStoreState>((set, get) => ({
     set({
       isOpen: false,
       isMinimized: false,
+      isExpanded: false,
     }),
 
   minimizeDrawer: () =>
@@ -110,6 +121,13 @@ export const useVoiceStore = create<VoiceStoreState>((set, get) => ({
       isOpen: true,
       isMinimized: false,
     }),
+
+  toggleExpanded: () =>
+    set((state) => ({
+      isExpanded: !state.isExpanded,
+    })),
+
+  setExpanded: (isExpanded) => set({ isExpanded }),
 
   startSession: () => {
     const existing = get().sessionId;
@@ -137,6 +155,7 @@ export const useVoiceStore = create<VoiceStoreState>((set, get) => ({
       sessionGeneration: state.sessionGeneration + 1,
       status: 'ended',
       error: null,
+      // Discard unconfirmed proposals; applied revisions live immutably in simulation/dispatch stores
       pendingProposalPreview: null,
       autoplayBlockedMessageId: null,
       playingMessageId: null,
@@ -210,6 +229,26 @@ export const useVoiceStore = create<VoiceStoreState>((set, get) => ({
 
   setPendingProposalPreview: (pendingProposalPreview) =>
     set({ pendingProposalPreview }),
+
+  updateProposalStatus: (proposalId, status, extra) =>
+    set((state) => {
+      if (
+        !state.pendingProposalPreview ||
+        state.pendingProposalPreview.proposalId !== proposalId
+      ) {
+        return {};
+      }
+      return {
+        pendingProposalPreview: {
+          ...state.pendingProposalPreview,
+          status,
+          errorMessage: extra?.errorMessage ?? state.pendingProposalPreview.errorMessage,
+          appliedRevisionId:
+            extra?.appliedRevisionId ?? state.pendingProposalPreview.appliedRevisionId,
+          warnings: extra?.warnings ?? state.pendingProposalPreview.warnings,
+        },
+      };
+    }),
 
   setAutoplayBlockedMessageId: (autoplayBlockedMessageId) =>
     set({ autoplayBlockedMessageId }),
