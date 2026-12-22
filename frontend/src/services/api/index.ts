@@ -43,5 +43,24 @@ export {
   OPTIMIZATION_EVALUATE_ENDPOINT,
   submitPlanningRequest,
 } from './planning.api';
+export {
+  evaluateOptimization,
+  OPTIMIZATION_EVALUATE_PATH,
+  OPTIMIZATION_REEVALUATE_PATH,
+} from './optimization.api';
+export { clearRoutingCache, fetchRoadRoutes } from './routing.api';
+export {
+  assessReturnLoad,
+  fetchReturnFreightOpportunities,
+  RETURN_ASSESS_ENDPOINT,
+  RETURN_OPPORTUNITIES_ENDPOINT,
+  ROUND_TRIP_EVALUATE_ENDPOINT,
+} from './returnLoad.api';
+export {
+  assignDispatchApi,
+  DISPATCH_ASSIGN_ENDPOINT,
+  DISPATCH_ASSIGNMENTS_ENDPOINT,
+  fetchDispatchAssignments,
+} from './dispatch.api';
 export type { FreightPlatformService } from './contracts';
 export type { ApiResponse };

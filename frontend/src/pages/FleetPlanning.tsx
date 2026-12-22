@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
 import {
   DEFAULT_OVERVIEW_CENTER,
@@ -23,7 +24,7 @@ import {
   shipmentToDestinationGeoJson,
   shipmentToFreightMarkerGeoJson,
 } from '@/features/fleet-allocation';
-import { useFreightStore, usePlanningStore } from '@/stores';
+import { useFreightStore, usePlanningStore, useSimulationStore } from '@/stores';
 import type { FreightOpportunity } from '@/types';
 
 /**
@@ -35,6 +36,7 @@ import type { FreightOpportunity } from '@/types';
  *   all fleet vehicle locations with eligibility markers (NO fabricated road routes)
  */
 export function FleetPlanning() {
+  const navigate = useNavigate();
   const opportunities = useFreightStore((s) => s.opportunities);
   const freightStatus = useFreightStore((s) => s.status);
   const loadFreightOpportunities = useFreightStore((s) => s.loadFreightOpportunities);
@@ -72,6 +74,7 @@ export function FleetPlanning() {
   const confirmProposal = usePlanningStore((s) => s.confirmProposal);
   const rejectProposal = usePlanningStore((s) => s.rejectProposal);
   const prepareSimulationPlan = usePlanningStore((s) => s.prepareSimulationPlan);
+  const runSimulation = useSimulationStore((s) => s.runSimulation);
 
   const [selectedRegion, setSelectedRegion] = useState<MapRegionId>('all');
   const [layerVisibility, setLayerVisibility] = useState<MapLayerVisibility>({
@@ -248,6 +251,19 @@ export function FleetPlanning() {
     [pickingTarget, updateShipment],
   );
 
+  const handleSimulatePlan = useCallback(async () => {
+    const request = prepareSimulationPlan();
+    if (!request) {
+      return;
+    }
+    const previousResponse = useSimulationStore.getState().currentResponse;
+    await runSimulation(request, {
+      changeSource: previousResponse ? 'manual' : 'initial',
+      isReevaluation: Boolean(previousResponse),
+    });
+    navigate('/simulation');
+  }, [prepareSimulationPlan, runSimulation, navigate]);
+
   const handleResetViewport = useCallback(() => {
     const o = toValidLngLat(shipment.originCoordinates);
     const d = toValidLngLat(shipment.destinationCoordinates);
@@ -329,7 +345,7 @@ export function FleetPlanning() {
           onUpdatePreferences={updatePreferences}
           onConfirmProposal={confirmProposal}
           onRejectProposal={rejectProposal}
-          onSimulatePlan={prepareSimulationPlan}
+          onSimulatePlan={() => void handleSimulatePlan()}
         />
 
         <div className="flex h-full min-h-[460px] flex-col gap-2">

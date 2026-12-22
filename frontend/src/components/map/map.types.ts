@@ -53,7 +53,9 @@ export interface RouteFeatureProperties {
   id: string;
   label: string;
   isRecommended?: boolean;
+  isSelected?: boolean;
   strokeColor?: string;
+  source?: string;
 }
 
 export type FreightFeatureCollection = FeatureCollection<Point, FreightFeatureProperties>;

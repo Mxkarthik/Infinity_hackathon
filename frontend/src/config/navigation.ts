@@ -36,6 +36,28 @@ export const navigationItems: readonly NavItemConfig[] = [
 ] as const;
 
 export function findNavItemByPath(pathname: string): NavItemConfig {
+  if (pathname === '/simulation') {
+    return {
+      id: 'fleet-planning',
+      label: 'Simulation',
+      path: '/simulation',
+      pageTitle: 'Transportation Simulation',
+      pageSubtitle:
+        'Route optimization, financial decision intelligence, and adaptive reevaluation',
+      iconName: 'truck',
+    };
+  }
+  if (pathname === '/return-journey') {
+    return {
+      id: 'fleet-planning',
+      label: 'Return Journey',
+      path: '/return-journey',
+      pageTitle: 'Return Journey Intelligence',
+      pageSubtitle:
+        'Return freight exploration, round-trip financial analysis, and owner-approved dispatch',
+      iconName: 'truck',
+    };
+  }
   const matched = navigationItems.find((item) => item.path === pathname);
   return matched ?? (navigationItems[0] as NavItemConfig);
 }

@@ -7,6 +7,7 @@ import {
   Minus,
   Plus,
   Radio,
+  Route,
   Truck,
 } from 'lucide-react';
 import { cn } from '@/utils';
@@ -29,6 +30,7 @@ export interface MapControlsProps {
   onRegionChange?: (region: MapRegionId) => void;
   onToggleLayer?: (layerKey: keyof MapLayerVisibility) => void;
   showVehicleToggle?: boolean;
+  showRouteToggle?: boolean;
   onToggleLegend: () => void;
 }
 
@@ -45,6 +47,7 @@ export function MapControls({
   onRegionChange,
   onToggleLayer,
   showVehicleToggle = false,
+  showRouteToggle = false,
   onToggleLegend,
 }: MapControlsProps) {
   return (
@@ -131,6 +134,23 @@ export function MapControls({
               >
                 <Truck className="h-3.5 w-3.5" aria-hidden="true" />
                 Fleet
+              </button>
+            ) : null}
+            {showRouteToggle ? (
+              <button
+                type="button"
+                onClick={() => onToggleLayer('routes')}
+                aria-pressed={layerVisibility.routes}
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] px-2.5 py-1 text-[11px] font-medium transition-colors',
+                  'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-teal-700)]',
+                  layerVisibility.routes
+                    ? 'bg-[var(--color-teal-50)] text-[var(--color-teal-700)]'
+                    : 'text-[var(--text-muted)] hover:bg-[var(--surface-muted)]',
+                )}
+              >
+                <Route className="h-3.5 w-3.5" aria-hidden="true" />
+                Routes
               </button>
             ) : null}
           </div>

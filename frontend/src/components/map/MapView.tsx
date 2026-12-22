@@ -256,6 +256,7 @@ export function MapView({
           onRegionChange={onRegionChange}
           onToggleLayer={onToggleLayer}
           showVehicleToggle={vehicleGeoJson.features.length > 0}
+          showRouteToggle={routeGeoJson.features.length > 0}
           onToggleLegend={() => setIsLegendOpen((prev) => !prev)}
         />
       ) : null}

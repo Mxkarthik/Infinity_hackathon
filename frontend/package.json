@@ -18,6 +18,9 @@
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b --noEmit",
     "lint": "eslint .",
+    "test": "node tests/phase04.test.mjs && node tests/phase05.test.mjs",
+    "test:phase04": "node tests/phase04.test.mjs",
+    "test:phase05": "node tests/phase05.test.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

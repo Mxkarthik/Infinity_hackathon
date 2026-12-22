@@ -45,6 +45,33 @@ export function MapLegend({ layerVisibility }: MapLegendProps) {
         </ul>
       ) : null}
 
+      {layerVisibility.routes ? (
+        <div
+          className={
+            layerVisibility.freight || layerVisibility.vehicles || layerVisibility.demand
+              ? 'mt-2 border-t border-[var(--border-subtle)] pt-2'
+              : ''
+          }
+        >
+          <p className="mb-1 text-[10px] font-semibold tracking-wide text-[var(--text-muted)] uppercase">
+            Road Geometry
+          </p>
+          <ul className="space-y-1 text-[var(--text-secondary)]">
+            <li className="flex items-center gap-2">
+              <span className="h-1 w-4 rounded-full bg-[#0f6b6b]" aria-hidden="true" />
+              <span>Primary / selected route</span>
+            </li>
+            <li className="flex items-center gap-2">
+              <span
+                className="h-0.5 w-4 border-t-2 border-dashed border-[#64748b]"
+                aria-hidden="true"
+              />
+              <span>Alternative route</span>
+            </li>
+          </ul>
+        </div>
+      ) : null}
+
       {layerVisibility.vehicles ? (
         <div
           className={

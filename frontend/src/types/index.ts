@@ -18,3 +18,40 @@ export type {
 
 export type { NavItemConfig, NavRouteId } from './navigation';
 export type { ApiError, ApiResponse, ServiceState } from './api';
+export type {
+  ConstraintResult,
+  ConstraintViolation,
+  DecisionExplanation,
+  EvaluationMode,
+  FinancialSummary,
+  FleetAllocationAssignment,
+  FleetAllocationDemoResult,
+  PlanningFieldChange,
+  PlanningUpdate,
+  RejectedCandidate,
+  RoutingFetchResult,
+  RoutingProviderRoute,
+  SimulatedStrategy,
+  SimulationAssumption,
+  SimulationMetadata,
+  SimulationResponse,
+  SimulationRevision,
+  SimulationStatus,
+  SimulationWarning,
+  StrategyCostBreakdown,
+  StrategyFeasibilityStatus,
+} from './optimization.types';
+export type {
+  DecisionAuditEvent,
+  DispatchAssignment,
+  DispatchAssignmentStatus,
+  ReturnBookingStatus,
+  ReturnCompatibilityResult,
+  ReturnCompatibilityStatus,
+  ReturnFreightOpportunity,
+  ReturnHistoricalObservation,
+  ReturnJourneyRiskItem,
+  ReturnLegCostBreakdown,
+  ReturnLoadAssessmentResult,
+  RoundTripFinancialSummary,
+} from './returnJourney.types';
