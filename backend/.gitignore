@@ -5,3 +5,6 @@ node_modules/
 
 # Local ForceGT data (redistribution license unspecified)
 /data/tolls/forcegt-*.json
+
+# Local operator approvals and private fleet evidence
+/.local-demo/

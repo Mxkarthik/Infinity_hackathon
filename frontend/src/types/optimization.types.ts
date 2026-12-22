@@ -39,7 +39,22 @@ export interface ConstraintViolation {
   message: string;
 }
 
+export interface FinancialEvidence {
+  vehicleId: string;
+  routeId: string;
+  currency: 'INR';
+  comparable: boolean;
+  financialCompleteness: FinancialSummary['financialCompleteness'];
+  linesPaise: Record<string, number | null | 'not_applicable' | { coveredBy: string }>;
+  missingExpenses: string[];
+}
+
 export interface SimulatedStrategy {
+  financialEvaluation?: FinancialEvidence;
+  completionDurationMinutes?: number;
+  routeProvider?: string;
+  routeRetrievedAtIso?: string;
+  tollResult?: { routeId: string; source: string; status: string };
   strategyId: string;
   label: string;
   vehicleId: string;
@@ -65,6 +80,8 @@ export interface SimulatedStrategy {
 }
 
 export interface RejectedCandidate {
+  status?: 'unresolved' | 'infeasible';
+  financialEvaluation?: FinancialEvidence | null;
   id: string;
   label: string;
   vehicleId: string;
@@ -130,6 +147,7 @@ export interface SimulationResponse {
   recommendedStrategy: SimulatedStrategy | null;
   alternatives: SimulatedStrategy[];
   rejectedCandidates: RejectedCandidate[];
+  financialComparison?: { strategyId: string; additionalCostInr: number }[];
   financialSummary: FinancialSummary | null;
   constraintResults: ConstraintResult[];
   decisionExplanation: DecisionExplanation | null;

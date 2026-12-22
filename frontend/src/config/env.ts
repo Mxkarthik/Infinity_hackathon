@@ -1,6 +1,6 @@
 import type { DataSourceMode } from '@/types';
 
-const DEFAULT_API_BASE_URL = 'http://localhost:5000/api/v1';
+const DEFAULT_API_BASE_URL = '/api/v1';
 const DEFAULT_APP_NAME = 'Fleet AI';
 const DEFAULT_MAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/positron';
 const DEFAULT_MAP_DARK_STYLE_URL = 'https://tiles.openfreemap.org/styles/dark';
@@ -27,6 +27,7 @@ function normalizeAppName(rawValue: string | undefined): string {
 }
 
 export interface AppEnvConfig {
+  readonly strategyExecution: 'backend' | 'mock';
   readonly apiBaseUrl: string;
   readonly dataMode: DataSourceMode;
   readonly appName: string;
@@ -48,7 +49,8 @@ function resolveLightMapStyleUrl(rawValue: string | undefined): string {
 }
 
 export const envConfig: AppEnvConfig = {
-  apiBaseUrl: import.meta.env.VITE_API_BASE_URL?.trim() || DEFAULT_API_BASE_URL,
+  strategyExecution: import.meta.env.VITE_STRATEGY_EXECUTION === 'mock' ? 'mock' : 'backend',
+  apiBaseUrl: DEFAULT_API_BASE_URL,
   dataMode: resolveDataMode(import.meta.env.VITE_DATA_MODE),
   appName: normalizeAppName(import.meta.env.VITE_APP_NAME),
   mapStyleUrl: resolveLightMapStyleUrl(import.meta.env.VITE_MAP_STYLE_URL),

@@ -87,6 +87,7 @@ export interface PlanningMapWorkspaceProps {
   routingStatus: 'idle' | 'loading' | 'ready' | 'error';
   routingResult: RoutingFetchResult | null;
   selectedOsrmRouteId: string | null;
+  candidateLabel?: string;
   recommendedStrategy: SimulatedStrategy | null;
   layerVisibility: MapLayerVisibility;
   focusTarget: MapFocusTarget | null;
@@ -117,6 +118,7 @@ export function PlanningMapWorkspace({
   routingStatus,
   routingResult,
   selectedOsrmRouteId,
+  candidateLabel,
   recommendedStrategy,
   layerVisibility,
   focusTarget,
@@ -354,10 +356,11 @@ export function PlanningMapWorkspace({
         >
           <span className="inline-flex items-center gap-1">
             <Route className="h-3.5 w-3.5 text-[#087568]" aria-hidden="true" />
-            {activeDistanceKm !== null ? `${activeDistanceKm} km` : 'Awaiting route'}
+            {candidateLabel && candidateLabel + ' · '}{activeDistanceKm !== null ? `${activeDistanceKm} km` : 'Awaiting route'}
           </span>
           <span className="inline-flex items-center gap-1">
             <Clock className="h-3.5 w-3.5 text-[#087568]" aria-hidden="true" />
+            {candidateLabel && recommendedStrategy && <>{recommendedStrategy.travelDurationMinutes} min travel · </>}
             Allowance: {deliveryAllowanceMinutes} min
           </span>
           {routingStatus === 'loading' ? (
@@ -410,7 +413,7 @@ export function PlanningMapWorkspace({
         <div className="pointer-events-none absolute bottom-12 left-1/2 z-20 -translate-x-1/2">
           <div className="inline-flex items-center gap-1.5 rounded-full border border-white/85 bg-[#087568] px-3.5 py-1 text-[11.5px] font-semibold text-white shadow-[0_8px_20px_rgba(6,95,85,0.3)]">
             <span>
-              Recommended · {recommendedStrategy.distanceKm} km ·{' '}
+              {candidateLabel ?? 'Recommended'} · {recommendedStrategy.distanceKm} km ·{' '}
               {recommendedStrategy.travelDurationMinutes} min
             </span>
           </div>
@@ -426,17 +429,17 @@ export function PlanningMapWorkspace({
             : 'fleet-planning-glass text-[#10242d]',
         )}
       >
-        <span className="inline-flex items-center gap-1.5">
+        {candidateLabel === undefined || routingResult?.status === 'available' ? <span className="inline-flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded-full bg-[#008F79]" aria-hidden="true" />
-          Recommended
-        </span>
-        <span className="inline-flex items-center gap-1.5">
+          {candidateLabel ?? 'Recommended'}
+        </span> : null}
+        {candidateLabel === undefined && <span className="inline-flex items-center gap-1.5">
           <span
             className="inline-block h-0.5 w-4 border-t-2 border-dashed border-[#64748B]"
             aria-hidden="true"
           />
           Alternative
-        </span>
+        </span>}
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded-full bg-[#EA580C]" aria-hidden="true" />
           Fleet 3D

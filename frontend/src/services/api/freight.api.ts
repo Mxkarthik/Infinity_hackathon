@@ -49,7 +49,14 @@ export async function fetchFreightOpportunities(
   }
 
   return Promise.resolve({
-    items: MOCK_FREIGHT_OPPORTUNITIES.map((item) => ({ ...item })),
+    items: MOCK_FREIGHT_OPPORTUNITIES.map((item) => {
+      if (envConfig.strategyExecution !== 'backend' || item.id !== 'FR-001') return {...item};
+      // Rolling synthetic planning window. Replay uses a separate fixed clock.
+      const pickup = Date.now() + 3600000;
+      return {...item, pickupWindowStart:new Date(pickup).toISOString(),
+        pickupWindowEnd:new Date(pickup + 90*60000).toISOString(),
+        deliveryDeadline:new Date(pickup + 210*60000).toISOString()};
+    }),
     source: 'mock',
     endpointLabel: 'Synthetic local mock dataset',
     fetchedAt: new Date().toISOString(),
