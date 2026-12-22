@@ -1,0 +1,117 @@
+@import "tailwindcss";
+@import "./tokens.css";
+
+@theme inline {
+  --font-sans: var(--font-sans);
+  --color-canvas: var(--surface-canvas);
+  --color-surface: var(--surface-card);
+  --color-surface-subtle: var(--surface-subtle);
+  --color-navy: var(--color-navy-900);
+  --color-brand: var(--color-teal-700);
+  --color-brand-hover: var(--color-teal-800);
+  --color-brand-soft: var(--color-teal-50);
+  --color-positive: var(--color-emerald-600);
+  --color-positive-soft: var(--color-emerald-50);
+  --color-warning: var(--color-orange-600);
+  --color-warning-soft: var(--color-orange-50);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--surface-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  *,
+  *::before,
+  *::after {
+    border-color: var(--border-default);
+  }
+}
+
+/* Subtle architectural dot/grid background for the Phase 01 map placeholder */
+.map-placeholder-grid {
+  background-color: #eef4f7;
+  background-image:
+    linear-gradient(to right, rgba(148, 163, 184, 0.16) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.16) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+/* AI Advisor voice waveform animations — strictly disabled for reduced motion */
+@keyframes ai-wave-breathe {
+  0%,
+  100% {
+    transform: scaleY(0.92);
+    opacity: 0.9;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+@keyframes ai-wave-process {
+  0%,
+  100% {
+    transform: scaleY(0.55);
+    opacity: 0.72;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+@keyframes ai-wave-speak {
+  0%,
+  100% {
+    transform: scaleY(0.45);
+  }
+  30% {
+    transform: scaleY(1.05);
+  }
+  65% {
+    transform: scaleY(0.68);
+  }
+}
+
+@keyframes ai-ring-breathe {
+  0%,
+  100% {
+    transform: scale(0.97);
+    opacity: 0.85;
+  }
+  50% {
+    transform: scale(1.03);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ai-bar-idle {
+    animation: ai-wave-breathe 3.6s ease-in-out infinite;
+    transform-origin: center;
+  }
+  .ai-bar-process {
+    animation: ai-wave-process 1.3s ease-in-out infinite;
+    transform-origin: center;
+  }
+  .ai-bar-speak {
+    animation: ai-wave-speak 0.95s ease-in-out infinite;
+    transform-origin: center;
+  }
+  .ai-ring-active {
+    animation: ai-ring-breathe 2.6s ease-in-out infinite;
+  }
+}
