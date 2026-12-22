@@ -80,8 +80,8 @@ export const FREIGHT_STATUS_COLORS: Record<FreightAvailabilityStatus, string> = 
 export const FREIGHT_SELECTED_COLOR = '#0d9488';
 
 export const FREIGHT_STATUS_LABELS: Record<FreightAvailabilityStatus, string> = {
-  confirmed: 'Confirmed demo',
-  available: 'Available demo',
+  confirmed: 'Benchmark confirmed',
+  available: 'Available quote',
   unconfirmed: 'Unconfirmed',
   unavailable: 'Unavailable',
 };

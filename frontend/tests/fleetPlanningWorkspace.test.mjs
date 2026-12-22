@@ -102,18 +102,18 @@ try {
   assert.equal(shouldBlockDuplicateSimulation('error'), false);
   console.log('  PASS  3. Duplicate simulation submission guard blocks overlapping runs');
 
-  // 4. Stationary 3D truck coordinates strictly reflect real FR-001 WGS84 endpoints
+  // 4. Stationary 3D truck count strictly equals 1 (origin only — never duplicate destination truck)
   const fr001 = MOCK_FREIGHT_OPPORTUNITIES.find((f) => f.id === 'FR-001');
   assert.ok(fr001, 'FR-001 fixture must exist');
   const origin = [fr001.originCoordinates.longitude, fr001.originCoordinates.latitude];
   const dest = [fr001.destinationCoordinates.longitude, fr001.destinationCoordinates.latitude];
-  const placements = buildStationaryTruckPlacements(origin, dest, true);
-  assert.equal(placements.length, 2);
+  const placements = buildStationaryTruckPlacements(origin, dest);
+  assert.equal(placements.length, 1, 'Selected-trip map must render strictly ONE origin truck');
+  assert.equal(placements[0].id, 'truck-origin');
   assert.deepEqual(placements[0].coordinates, origin);
   assert.ok(placements[0].headingDeg > 0 && placements[0].headingDeg < 180);
-  const originOnly = buildStationaryTruckPlacements(origin, dest, false);
-  assert.equal(originOnly.length, 1);
-  console.log('  PASS  4. Stationary 3D truck placements use real FR-001 coordinates and bearing');
+  assert.equal(buildStationaryTruckPlacements(null, dest).length, 0);
+  console.log('  PASS  4. Exactly ONE stationary 3D truck renders at real FR-001 origin (no destination duplicate)');
 
   // 5. Real distance resolution never fabricates values when no simulation/OSRM exists
   assert.equal(resolveActiveDistanceKm(null, null, null), null);

@@ -18,7 +18,7 @@
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b --noEmit",
     "lint": "eslint .",
-    "test": "node tests/phase04.test.mjs && node tests/phase05.test.mjs && node tests/phase06b.test.mjs && node tests/phase06c.test.mjs && node tests/mapRefinement.test.mjs && node tests/hybridAllocation.test.mjs && node tests/floatingExplorer.test.mjs && node tests/floatingNavAndAdvisor.test.mjs && node tests/stickyNavAndDock.test.mjs && node tests/fleetPlanningWorkspace.test.mjs",
+    "test": "node tests/phase04.test.mjs && node tests/phase05.test.mjs && node tests/phase06b.test.mjs && node tests/phase06c.test.mjs && node tests/mapRefinement.test.mjs && node tests/hybridAllocation.test.mjs && node tests/floatingExplorer.test.mjs && node tests/floatingNavAndAdvisor.test.mjs && node tests/stickyNavAndDock.test.mjs && node tests/fleetPlanningWorkspace.test.mjs && node tests/panIndiaOverview.test.mjs",
     "test:phase04": "node tests/phase04.test.mjs",
     "test:phase05": "node tests/phase05.test.mjs",
     "test:phase06b": "node tests/phase06b.test.mjs",
@@ -29,6 +29,7 @@
     "test:nav": "node tests/floatingNavAndAdvisor.test.mjs",
     "test:dock": "node tests/stickyNavAndDock.test.mjs",
     "test:fp": "node tests/fleetPlanningWorkspace.test.mjs",
+    "test:pan-india": "node tests/panIndiaOverview.test.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

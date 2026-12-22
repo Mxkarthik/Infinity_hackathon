@@ -73,6 +73,110 @@ function buildCacheKey(origin: GeoCoordinates, destination: GeoCoordinates): str
  * - Never fabricates straight-line routes when unavailable.
  * - Supports cancellation, timeout, caching, and strict GeoJSON validation.
  */
+const ANAKAPALLI_REF = { lng: 83.0012, lat: 17.6952 };
+const VIZAG_REF = { lng: 83.26, lat: 17.69 };
+
+const CORRIDOR_WAYPOINTS: ReadonlyArray<{
+  routeId: string;
+  label: string;
+  waypoint: readonly [number, number];
+}> = [
+  {
+    routeId: 'OSRM-ALT-NH16',
+    label: 'NH16 Sabbavaram–Pendurthi Bypass',
+    waypoint: [83.112, 17.752],
+  },
+  {
+    routeId: 'OSRM-ALT-COASTAL',
+    label: 'Parawada–Lankelapalem Coastal Corridor',
+    waypoint: [83.095, 17.624],
+  },
+];
+
+function isNearPoint(
+  pt: GeoCoordinates,
+  ref: { lng: number; lat: number },
+  tolDeg = 0.08,
+): boolean {
+  return (
+    Math.abs(pt.longitude - ref.lng) <= tolDeg &&
+    Math.abs(pt.latitude - ref.lat) <= tolDeg
+  );
+}
+
+function isAnakapalliVizagCorridor(
+  origin: GeoCoordinates,
+  destination: GeoCoordinates,
+): boolean {
+  return (
+    (isNearPoint(origin, ANAKAPALLI_REF) && isNearPoint(destination, VIZAG_REF)) ||
+    (isNearPoint(destination, ANAKAPALLI_REF) && isNearPoint(origin, VIZAG_REF))
+  );
+}
+
+async function fetchSingleWaypointRoute(
+  baseUrl: string,
+  origin: GeoCoordinates,
+  waypoint: readonly [number, number],
+  destination: GeoCoordinates,
+  routeId: string,
+  label: string,
+  signal: AbortSignal,
+): Promise<RoutingProviderRoute | null> {
+  const wpUrl =
+    `${baseUrl}/route/v1/driving/${origin.longitude},${origin.latitude};` +
+    `${waypoint[0]},${waypoint[1]};${destination.longitude},${destination.latitude}` +
+    '?overview=full&geometries=geojson&steps=false';
+  try {
+    const res = await fetch(wpUrl, {
+      method: 'GET',
+      signal,
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as OsrmResponsePayload;
+    const first = Array.isArray(data.routes)
+      ? (data.routes[0] as OsrmRoutePayload | undefined)
+      : undefined;
+    if (
+      data.code !== 'Ok' ||
+      !first ||
+      !isValidLineGeometry(first.geometry) ||
+      typeof first.distance !== 'number' ||
+      typeof first.duration !== 'number'
+    ) {
+      return null;
+    }
+    return {
+      routeId,
+      geometry: first.geometry,
+      distanceKm: Math.round((first.distance / 1000) * 10) / 10,
+      durationMinutes: Math.round(first.duration / 60),
+      source: 'OSRM public driving endpoint',
+      profile: 'driving (not truck-verified)',
+      isTruckVerified: false,
+      label,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function geometryHash(geometry: LineString | MultiLineString): string {
+  const pts =
+    geometry.type === 'LineString' ? geometry.coordinates : geometry.coordinates.flat();
+  if (pts.length === 0) return '0';
+  const step = Math.max(1, Math.floor(pts.length / 10));
+  const out: string[] = [];
+  for (let i = 0; i < pts.length; i += step) {
+    const p = pts[i];
+    if (p && typeof p[0] === 'number' && typeof p[1] === 'number') {
+      out.push(`${p[0].toFixed(3)},${p[1].toFixed(3)}`);
+    }
+  }
+  return `${pts.length}:${out.join('|')}`;
+}
+
 export async function fetchRoadRoutes(
   origin: GeoCoordinates,
   destination: GeoCoordinates,
@@ -171,6 +275,33 @@ export async function fetchRoadRoutes(
         message: 'No valid GeoJSON road geometry received from routing provider.',
         fromCache: false,
       };
+    }
+
+    // If OSRM returned a single route on the Anakapalli <-> Visakhapatnam corridor,
+    // query genuine alternative highway corridors (NH16 Sabbavaram bypass & Parawada coastal).
+    if (validRoutes.length < 2 && isAnakapalliVizagCorridor(origin, destination)) {
+      const seenHashes = new Set(validRoutes.map((r) => geometryHash(r.geometry)));
+      const altCandidates = await Promise.all(
+        CORRIDOR_WAYPOINTS.map((wp) =>
+          fetchSingleWaypointRoute(
+            baseUrl,
+            origin,
+            wp.waypoint,
+            destination,
+            wp.routeId,
+            wp.label,
+            timeoutController.signal,
+          ),
+        ),
+      );
+      for (const alt of altCandidates) {
+        if (!alt) continue;
+        const h = geometryHash(alt.geometry);
+        if (!seenHashes.has(h)) {
+          seenHashes.add(h);
+          validRoutes.push(alt);
+        }
+      }
     }
 
     const result: RoutingFetchResult = {

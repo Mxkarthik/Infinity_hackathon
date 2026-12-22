@@ -9,6 +9,7 @@ const { createIdempotencyStore } = require("./voice/idempotencyStore");
 const { resolveRoutingEngine } = require("./voice/routingAdapter");
 const { createVoiceOrchestrator } = require("./voice/orchestrator");
 const { createVoiceRouter } = require("./voice/voiceRouter");
+const { createPricingRouter } = require("./pricing/pricingRouter");
 
 function parseAllowedOrigins() {
   const raw = process.env.ALLOWED_ORIGINS;
@@ -53,6 +54,13 @@ function createApp(deps = {}) {
       routingEngine,
       idempotencyStore,
       sarvamClient,
+    })
+  );
+
+  app.use(
+    "/api/pricing",
+    createPricingRouter({
+      fetchOsrmRoadRoute: deps.fetchOsrmRoadRoute,
     })
   );
 

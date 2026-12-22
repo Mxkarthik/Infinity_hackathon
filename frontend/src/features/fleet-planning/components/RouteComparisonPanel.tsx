@@ -8,8 +8,10 @@ export interface RouteComparisonPanelProps {
   recommendedStrategyId: string | null;
   selectedPreviewId: string | null;
   approvedStrategyId?: string | null;
+  distinctRouteCount?: number;
   isOutdated?: boolean;
   onSelectPreview: (strategyId: string) => void;
+  onHoverStrategy?: (strategyId: string | null) => void;
 }
 
 /**
@@ -21,8 +23,10 @@ export function RouteComparisonPanel({
   recommendedStrategyId,
   selectedPreviewId,
   approvedStrategyId = null,
+  distinctRouteCount = 1,
   isOutdated = false,
   onSelectPreview,
+  onHoverStrategy,
 }: RouteComparisonPanelProps) {
   return (
     <section
@@ -38,11 +42,11 @@ export function RouteComparisonPanel({
             Outdated — rerun
           </Badge>
         ) : strategies.length > 0 ? (
-          <span className="text-[10.5px] font-medium text-[#647780]">
-            {strategies.length} evaluated
+          <span className="text-[11px] font-medium text-[#647780]">
+            Max contribution · {strategies.length} evaluated
           </span>
         ) : (
-          <span className="text-[10.5px] font-medium text-[#647780]">
+          <span className="text-[11px] font-medium text-[#647780]">
             Awaiting simulation
           </span>
         )}
@@ -60,6 +64,8 @@ export function RouteComparisonPanel({
                 <th className="py-1.5 pr-2">Route</th>
                 <th className="px-2 py-1.5">Distance</th>
                 <th className="px-2 py-1.5">ETA</th>
+                <th className="px-2 py-1.5 text-right">Fuel / Toll</th>
+                <th className="px-2 py-1.5 text-right">Total Cost</th>
                 <th className="px-2 py-1.5 text-right">Est. Contrib.</th>
                 <th className="py-1.5 pl-2 text-right">Status</th>
               </tr>
@@ -76,6 +82,8 @@ export function RouteComparisonPanel({
                   <tr
                     key={s.strategyId}
                     onClick={() => onSelectPreview(s.strategyId)}
+                    onMouseEnter={() => onHoverStrategy?.(s.strategyId)}
+                    onMouseLeave={() => onHoverStrategy?.(null)}
                     className={cn(
                       'cursor-pointer transition-colors',
                       isPreview && isFeasible && 'bg-[#e8f5f1]/75',
@@ -127,6 +135,14 @@ export function RouteComparisonPanel({
                     >
                       {s.travelDurationMinutes} min
                     </td>
+                    <td className="px-2 py-2 text-right font-mono text-[10.5px] text-[#475569]">
+                      {s.costBreakdown.fuelInr !== null
+                        ? `${formatCurrencyInr(s.costBreakdown.fuelInr)} / ${formatCurrencyInr(s.costBreakdown.tollInr ?? 0)}`
+                        : 'All-incl.'}
+                    </td>
+                    <td className="px-2 py-2 text-right font-mono text-[11px] font-semibold text-[#1e293b]">
+                      {formatCurrencyInr(s.modeledExpenditureInr)}
+                    </td>
                     <td
                       className={cn(
                         'px-2 py-2 text-right font-mono text-[11.5px] font-bold',
@@ -150,7 +166,7 @@ export function RouteComparisonPanel({
                       ) : isPreview ? (
                         <Badge variant="brand" className="text-[9.5px]">Preview</Badge>
                       ) : (
-                        <Badge variant="neutral" className="text-[9.5px]">Alternative</Badge>
+                        <Badge variant="neutral" className="text-[9.5px]">Alternative Route</Badge>
                       )}
                     </td>
                   </tr>
@@ -160,6 +176,13 @@ export function RouteComparisonPanel({
           </table>
         </div>
       )}
+      {strategies.length > 0 ? (
+        <p className="mt-2 text-[11px] leading-snug text-[#647780]">
+          {distinctRouteCount > 1
+            ? `${distinctRouteCount} distinct OSRM road corridors rendered (solid emerald recommended · dotted alternatives).`
+            : 'One geographical route available. Multiple vehicle strategies evaluated.'}
+        </p>
+      ) : null}
     </section>
   );
 }

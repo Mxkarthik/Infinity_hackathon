@@ -90,6 +90,8 @@ export function MapView({
   cameraPadding,
   rightOverlayOffsetPx = 12,
   rightDockOffsetPx = 16,
+  freightMarkerVariant = 'badge',
+  searchableRegions = false,
   className,
 }: MapViewProps) {
   const wrapperRef = useRef<HTMLDivElement | null>(null);
@@ -347,6 +349,7 @@ export function MapView({
         selectedFreightId={selectedFreightId}
         selectedDestinationData={selectedDestinationGeoJson}
         visible={layerVisibility.freight}
+        markerVariant={freightMarkerVariant}
         onSelectFreight={onSelectFreight}
         onHoverFreight={setHoverInfo}
       />
@@ -355,6 +358,7 @@ export function MapView({
         <MapControlDock
           regions={regions}
           selectedRegion={selectedRegion}
+          searchableRegions={searchableRegions}
           layerVisibility={layerVisibility}
           mapTheme={activeTheme}
           isFullscreen={isFullscreen}

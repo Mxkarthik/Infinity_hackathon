@@ -57,6 +57,9 @@ export function ShipmentDetailsForm({
       return;
     }
     const def = REGION_BY_ID[regionId];
+    if (!def) {
+      return;
+    }
     if (role === 'origin') {
       onUpdateShipment({
         origin: regionId as CorridorHub,
