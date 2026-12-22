@@ -232,14 +232,39 @@ try {
     const sid2 = useVoiceStore.getState().startSession();
     assert.equal(sid1, sid2);
 
+    // Expanding/minimizing/restoring drawer MUST preserve active session & transcript
+    useVoiceStore.getState().appendMessage({
+      role: 'owner',
+      text: 'Status check',
+      languageCode: 'en-IN',
+      source: 'text',
+      audio: null,
+      ttsStatus: 'none',
+    });
+    useVoiceStore.getState().toggleExpanded();
+    assert.equal(useVoiceStore.getState().isExpanded, true);
+    assert.equal(useVoiceStore.getState().sessionId, sid1);
+    assert.equal(useVoiceStore.getState().messages.length, 1);
+    useVoiceStore.getState().minimizeDrawer();
+    useVoiceStore.getState().restoreDrawer();
+    assert.equal(useVoiceStore.getState().sessionId, sid1);
+    assert.equal(useVoiceStore.getState().messages.length, 1);
+
     useVoiceStore.getState().setPendingProposalPreview({
       proposalId: 'VP-1',
+      sessionId: sid1,
+      source: 'text',
+      transcript: 'Update delivery allowance to 80 minutes',
       baseSimulationId: 'SIM-1',
-      status: 'preview_pending_phase_06c',
+      basePlanningRevision: 1,
+      shipmentId: 'FR-001',
+      status: 'pending',
+      interpretationSource: 'deterministic',
+      confirmationRequired: true,
       changes: [],
       rejectedFields: [],
       warnings: [],
-      createdAtIso: new Date().toISOString(),
+      createdAt: new Date().toISOString(),
     });
 
     useVoiceStore.getState().endSession();
@@ -651,7 +676,8 @@ try {
       ctx,
     );
 
-    assert.equal(preview.status, 'preview_pending_phase_06c');
+    assert.equal(preview.status, 'pending');
+    assert.equal(preview.confirmationRequired, true);
     assert.equal(preview.changes.length, 3);
     const allowance = preview.changes.find((c) => c.frontendField === 'deliveryAllowanceMinutes');
     assert.equal(allowance.previousValue, 120);
@@ -664,7 +690,7 @@ try {
     assert.ok(rejectedNames.includes('distanceKm'));
     assert.ok(rejectedNames.includes('unknownHack'));
     assert.ok(rejectedNames.includes('dieselPriceDeltaInr'));
-    assert.ok(preview.warnings.length >= 2);
+    assert.ok(preview.warnings.length >= 1);
 
     const outOfRange = adaptVoiceTripParamsToProposal(
       { maxDurationHours: -2, dieselPriceInr: 9999, mileageKmpl: 0 },

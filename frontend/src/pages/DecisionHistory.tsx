@@ -179,6 +179,20 @@ export function DecisionHistory() {
                     </div>
                   </div>
 
+                  {rev.ownerInstruction ? (
+                    <p className="rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--surface-subtle)] px-3 py-1.5 text-[11px] text-[var(--text-secondary)]">
+                      <span className="font-semibold text-[var(--text-primary)]">
+                        {rev.inputModality === 'voice' ? 'Voice' : 'Text'} instruction:
+                      </span>{' '}
+                      <em>&ldquo;{rev.ownerInstruction}&rdquo;</em>
+                      {rev.interpretationSource ? (
+                        <span className="ml-2 text-[10px] text-[var(--text-muted)]">
+                          ({rev.interpretationSource})
+                        </span>
+                      ) : null}
+                    </p>
+                  ) : null}
+
                   {rev.changedFields.length > 0 ? (
                     <ul className="flex flex-wrap gap-2 text-[11px] text-[var(--text-secondary)]">
                       {rev.changedFields.map((ch) => (

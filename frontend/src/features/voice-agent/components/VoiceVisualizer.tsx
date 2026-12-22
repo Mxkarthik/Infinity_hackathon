@@ -1,13 +1,5 @@
 import { useEffect, useState } from 'react';
 import {
-  AlertCircle,
-  Loader2,
-  Mic,
-  MicOff,
-  Radio,
-  Volume2,
-} from 'lucide-react';
-import {
   VOICE_LANGUAGE_OPTIONS,
   type VoiceLanguageOption,
   type VoiceSessionState,
@@ -17,56 +9,38 @@ import { cn } from '@/utils';
 export interface VoiceVisualizerProps {
   status: VoiceSessionState;
   isRecording: boolean;
+  audioLevel: number;
   recordingElapsedSeconds: number;
   recordingMaxSeconds: number;
   sessionStartedAtIso: string | null;
   languagePreference: VoiceLanguageOption;
   detectedLanguage: string | null;
   onLanguageChange: (language: VoiceLanguageOption) => void;
+  isExpanded?: boolean;
   disabled?: boolean;
 }
 
-const STATE_LABELS: Record<VoiceSessionState, { title: string; subtitle: string }> = {
-  idle: {
-    title: 'Ready to start',
-    subtitle: 'Tap Start Recording or ask a question below.',
-  },
-  connecting: {
-    title: 'Connecting…',
-    subtitle: 'Checking Sarvam voice backend status.',
-  },
-  ready: {
-    title: 'Ready',
-    subtitle: 'Turn-based voice or text input ready.',
-  },
-  requesting_permission: {
-    title: 'Requesting microphone',
-    subtitle: 'Approve microphone access in your browser.',
-  },
-  listening: {
-    title: 'Listening',
-    subtitle: 'Recording active — tap Stop & Send when finished.',
-  },
-  processing: {
-    title: 'Processing',
-    subtitle: 'Running Sarvam STT / preparing grounded reply.',
-  },
-  speaking: {
-    title: 'Speaking',
-    subtitle: 'Playing advisor audio response.',
-  },
-  awaiting_confirmation: {
-    title: 'Awaiting confirmation',
-    subtitle: 'Review the preview before applying any change.',
-  },
-  error: {
-    title: 'Action needed',
-    subtitle: 'Review the error below or retry with text.',
-  },
-  ended: {
-    title: 'Conversation ended',
-    subtitle: 'Start a new recording or message to begin again.',
-  },
+const BAR_COUNT = 11;
+/** Symmetrical base bar heights (out of 100 in SVG viewBox) — tallest in center. */
+const BASE_BAR_HEIGHTS = [16, 26, 40, 58, 76, 90, 76, 58, 40, 26, 16] as const;
+const BAR_WEIGHTS = [0.45, 0.6, 0.78, 0.92, 1.0, 1.08, 1.0, 0.92, 0.78, 0.6, 0.45] as const;
+const BAR_WIDTH = 8;
+const BAR_GAP = 6;
+const WAVE_TOTAL_WIDTH = BAR_COUNT * BAR_WIDTH + (BAR_COUNT - 1) * BAR_GAP; // 148
+const VIEW_SIZE = 220;
+
+const STATE_COPY: Record<VoiceSessionState, string> = {
+  idle: 'Ready to listen.',
+  connecting: 'Connecting to Sarvam AI...',
+  ready: 'Ready to listen.',
+  requesting_permission: 'Requesting microphone access...',
+  listening: 'Listening...',
+  processing: 'Understanding your instruction...',
+  recalculating: 'Recalculating transportation strategy.',
+  speaking: 'Speaking...',
+  awaiting_confirmation: 'Awaiting your confirmation.',
+  error: 'Action needed — review error below.',
+  ended: 'Conversation ended.',
 };
 
 function formatClock(totalSeconds: number): string {
@@ -79,12 +53,14 @@ function formatClock(totalSeconds: number): string {
 export function VoiceVisualizer({
   status,
   isRecording,
+  audioLevel,
   recordingElapsedSeconds,
   recordingMaxSeconds,
   sessionStartedAtIso,
   languagePreference,
   detectedLanguage,
   onLanguageChange,
+  isExpanded = false,
   disabled = false,
 }: VoiceVisualizerProps) {
   const [sessionSeconds, setSessionSeconds] = useState(0);
@@ -107,114 +83,193 @@ export function VoiceVisualizer({
     return () => window.clearInterval(id);
   }, [sessionStartedAtIso, status]);
 
-  // Never show active Listening visuals unless MediaRecorder is truly recording
+  // Never display active listening visuals unless MediaRecorder is genuinely active
   const effectiveStatus: VoiceSessionState =
     status === 'listening' && !isRecording ? 'ready' : status;
-  const meta = STATE_LABELS[effectiveStatus];
   const isListeningActive = effectiveStatus === 'listening' && isRecording;
   const isSpeakingActive = effectiveStatus === 'speaking';
-  const isBusy =
+  const isProcessingActive =
     effectiveStatus === 'processing' ||
+    effectiveStatus === 'recalculating' ||
     effectiveStatus === 'connecting' ||
     effectiveStatus === 'requesting_permission';
+  const isError = effectiveStatus === 'error';
+  const isEnded = effectiveStatus === 'ended';
+
+  const startX = (VIEW_SIZE - WAVE_TOTAL_WIDTH) / 2;
+  const centerY = VIEW_SIZE / 2;
+
+  const ringColorOuter = isError
+    ? 'rgba(220, 38, 38, 0.08)'
+    : isEnded
+      ? 'rgba(148, 163, 184, 0.12)'
+      : 'rgba(13, 148, 136, 0.09)';
+  const ringColorMid = isError
+    ? 'rgba(220, 38, 38, 0.12)'
+    : isEnded
+      ? 'rgba(148, 163, 184, 0.18)'
+      : 'rgba(13, 148, 136, 0.14)';
+  const ringColorInner = isError
+    ? 'rgba(220, 38, 38, 0.16)'
+    : isEnded
+      ? 'rgba(148, 163, 184, 0.22)'
+      : 'rgba(8, 127, 124, 0.20)';
+
+  const barFill = isError
+    ? '#B91C1C'
+    : isEnded
+      ? '#94A3B8'
+      : isSpeakingActive
+        ? '#0D9488'
+        : '#087F7C';
 
   return (
-    <div className="border-b border-[var(--border-subtle)] bg-[var(--surface-subtle)] px-4 py-3.5">
-      <div className="flex items-center gap-3.5">
-        {/* Circular status visualizer */}
-        <div className="relative flex h-14 w-14 shrink-0 items-center justify-center">
-          {(isListeningActive || isSpeakingActive) && (
-            <span
-              className={cn(
-                'absolute inset-0 rounded-full opacity-35 motion-safe:animate-ping',
-                isListeningActive
-                  ? 'bg-[var(--color-teal-500)]'
-                  : 'bg-[var(--color-emerald-600)]',
-              )}
-              aria-hidden="true"
-            />
-          )}
-          <div
+    <div className="flex shrink-0 flex-col items-center px-5 pt-4 pb-3">
+      {/* Large central 3-ring concentric circular waveform */}
+      <div
+        className={cn(
+          'relative flex items-center justify-center transition-[width,height] duration-200',
+          isExpanded
+            ? 'h-[236px] w-[236px] [@media(max-height:740px)]:h-[188px] [@media(max-height:740px)]:w-[188px]'
+            : 'h-[192px] w-[192px] [@media(max-height:740px)]:h-[152px] [@media(max-height:740px)]:w-[152px]',
+        )}
+        aria-hidden="true"
+      >
+        <svg
+          viewBox={`0 0 ${VIEW_SIZE} ${VIEW_SIZE}`}
+          className="h-full w-full overflow-visible"
+          role="presentation"
+        >
+          {/* Outer concentric translucent teal ring */}
+          <circle
+            cx={VIEW_SIZE / 2}
+            cy={VIEW_SIZE / 2}
+            r="106"
+            fill={ringColorOuter}
             className={cn(
-              'relative flex h-12 w-12 items-center justify-center rounded-full border-2 transition-colors',
-              isListeningActive &&
-                'border-[var(--color-teal-600)] bg-[var(--color-teal-50)] text-[var(--color-teal-700)]',
-              isSpeakingActive &&
-                'border-[var(--color-emerald-600)] bg-[var(--color-emerald-50)] text-[var(--color-emerald-700)]',
-              isBusy &&
-                'border-[var(--color-teal-500)] bg-white text-[var(--color-teal-700)]',
-              effectiveStatus === 'error' &&
-                'border-red-300 bg-red-50 text-red-700',
-              effectiveStatus === 'ended' &&
-                'border-[var(--border-strong)] bg-[var(--surface-muted)] text-[var(--text-muted)]',
-              !isListeningActive &&
-                !isSpeakingActive &&
-                !isBusy &&
-                effectiveStatus !== 'error' &&
-                effectiveStatus !== 'ended' &&
-                'border-[var(--color-teal-100)] bg-white text-[var(--color-teal-700)]',
+              (isListeningActive || isSpeakingActive) && 'ai-ring-active origin-center',
             )}
-          >
-            {isListeningActive ? (
-              <Mic className="h-5 w-5" aria-hidden="true" />
-            ) : isSpeakingActive ? (
-              <Volume2 className="h-5 w-5" aria-hidden="true" />
-            ) : isBusy ? (
-              <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
-            ) : effectiveStatus === 'error' ? (
-              <AlertCircle className="h-5 w-5" aria-hidden="true" />
-            ) : effectiveStatus === 'ended' ? (
-              <MicOff className="h-5 w-5" aria-hidden="true" />
-            ) : (
-              <Radio className="h-5 w-5" aria-hidden="true" />
-            )}
-          </div>
-        </div>
+          />
+          {/* Middle concentric translucent teal ring */}
+          <circle cx={VIEW_SIZE / 2} cy={VIEW_SIZE / 2} r="84" fill={ringColorMid} />
+          {/* Inner stronger translucent teal circle */}
+          <circle cx={VIEW_SIZE / 2} cy={VIEW_SIZE / 2} r="64" fill={ringColorInner} />
 
-        {/* Status copy & session timer */}
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <p className="text-sm font-semibold text-[var(--text-primary)]" aria-live="polite">
-              {meta.title}
-            </p>
-            {isListeningActive ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-semibold text-red-700 border border-red-200">
-                <span className="h-1.5 w-1.5 rounded-full bg-red-600" aria-hidden="true" />
-                REC {formatClock(recordingElapsedSeconds)} / {formatClock(recordingMaxSeconds)}
-              </span>
-            ) : sessionStartedAtIso && effectiveStatus !== 'ended' ? (
-              <span className="rounded bg-[var(--surface-muted)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-muted)]">
-                {formatClock(sessionSeconds)}
-              </span>
-            ) : null}
-          </div>
-          <p className="mt-0.5 text-[11px] leading-snug text-[var(--text-muted)]">
-            {meta.subtitle}
-          </p>
+          {/* 11 symmetrical rounded vertical waveform bars */}
+          {BASE_BAR_HEIGHTS.map((baseHeight, index) => {
+            const x = startX + index * (BAR_WIDTH + BAR_GAP);
+            const weight = BAR_WEIGHTS[index] ?? 1;
+
+            // Live microphone amplitude reactivity during active recording
+            const liveHeight = isListeningActive
+              ? Math.max(
+                  14,
+                  Math.min(104, baseHeight * (0.48 + audioLevel * 1.15 * weight)),
+                )
+              : isEnded
+                ? Math.max(10, baseHeight * 0.25)
+                : isError
+                  ? Math.max(12, baseHeight * 0.4)
+                  : baseHeight * 0.88;
+
+            const y = centerY - liveHeight / 2;
+
+            const animationClass = isListeningActive
+              ? undefined
+              : isSpeakingActive
+                ? 'ai-bar-speak'
+                : isProcessingActive
+                  ? 'ai-bar-process'
+                  : effectiveStatus === 'ready' || effectiveStatus === 'idle'
+                    ? 'ai-bar-idle'
+                    : undefined;
+
+            return (
+              <rect
+                key={`bar-${index}`}
+                x={x}
+                y={y}
+                width={BAR_WIDTH}
+                height={liveHeight}
+                rx={BAR_WIDTH / 2}
+                ry={BAR_WIDTH / 2}
+                fill={barFill}
+                className={cn(
+                  animationClass,
+                  isListeningActive && 'transition-[y,height] duration-75 ease-out',
+                )}
+                style={{
+                  transformBox: 'fill-box',
+                  transformOrigin: 'center',
+                  animationDelay: animationClass
+                    ? `${Math.abs(index - 5) * 90}ms`
+                    : undefined,
+                }}
+              />
+            );
+          })}
+        </svg>
+      </div>
+
+      {/* Heading, real state text, and optional live recording timer */}
+      <div className="mt-2.5 text-center">
+        <h3 className="text-lg font-semibold tracking-tight text-[var(--text-primary)]">
+          AI Advisor
+        </h3>
+
+        <div
+          className="mt-0.5 flex flex-wrap items-center justify-center gap-2 text-xs text-[var(--text-muted)]"
+          aria-live="polite"
+        >
+          <span>{STATE_COPY[effectiveStatus]}</span>
+
+          {isListeningActive ? (
+            <span className="inline-flex items-center gap-1 rounded-full border border-red-200 bg-red-50 px-2 py-0.5 font-mono text-[10px] font-semibold text-red-700">
+              <span className="h-1.5 w-1.5 rounded-full bg-red-600" aria-hidden="true" />
+              {formatClock(recordingElapsedSeconds)} / {formatClock(recordingMaxSeconds)}
+            </span>
+          ) : sessionStartedAtIso && !isEnded ? (
+            <span className="font-mono text-[10px] text-[var(--text-subtle)]">
+              {formatClock(sessionSeconds)}
+            </span>
+          ) : null}
         </div>
       </div>
 
-      {/* Language selector & detected language readout */}
-      <div className="mt-3 flex items-center justify-between gap-2 text-[11px]">
-        <label className="flex items-center gap-1.5 text-[var(--text-secondary)]">
-          <span className="font-medium text-[var(--text-muted)]">Input language:</span>
-          <select
-            aria-label="Voice input language"
-            value={languagePreference}
-            disabled={disabled || isListeningActive}
-            onChange={(e) => onLanguageChange(e.target.value as VoiceLanguageOption)}
-            className="rounded-[var(--radius-sm)] border border-[var(--border-default)] bg-white px-2 py-1 text-[11px] font-medium text-[var(--text-primary)] focus:outline-2 focus:outline-[var(--color-teal-700)] disabled:opacity-60"
-          >
-            {VOICE_LANGUAGE_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-        </label>
+      {/* Compact inline language selector */}
+      <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2">
+        <div
+          role="group"
+          aria-label="Voice input language"
+          className="inline-flex items-center rounded-full border border-[var(--border-default)] bg-[var(--surface-subtle)] p-0.5"
+        >
+          {VOICE_LANGUAGE_OPTIONS.map((opt) => {
+            const active = languagePreference === opt.value;
+            const shortDisplay = opt.value === 'unknown' ? 'Auto' : opt.label.split(' ')[0];
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                disabled={disabled || isListeningActive}
+                onClick={() => onLanguageChange(opt.value)}
+                aria-pressed={active}
+                className={cn(
+                  'rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors',
+                  'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#087F7C]',
+                  active
+                    ? 'bg-white text-[#087F7C] shadow-[var(--shadow-card)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]',
+                  'disabled:cursor-not-allowed disabled:opacity-60',
+                )}
+              >
+                {shortDisplay}
+              </button>
+            );
+          })}
+        </div>
 
         {detectedLanguage ? (
-          <span className="rounded-full border border-[var(--border-default)] bg-white px-2 py-0.5 text-[10px] font-medium text-[var(--text-secondary)]">
+          <span className="text-[10px] font-medium text-[var(--text-subtle)]">
             Detected: {detectedLanguage}
           </span>
         ) : null}

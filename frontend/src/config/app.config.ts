@@ -17,8 +17,14 @@ export interface AppBrandConfig {
 }
 
 function splitBrandName(name: string): { prefix: string; accent: string } {
-  if (name.length <= 1) {
+  if (name.length <= 2) {
     return { prefix: '', accent: name };
+  }
+  if (name.endsWith('AI')) {
+    return {
+      prefix: name.slice(0, -2),
+      accent: 'AI',
+    };
   }
   return {
     prefix: name.slice(0, -1),

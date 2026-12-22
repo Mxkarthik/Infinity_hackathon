@@ -1,7 +1,7 @@
 import type { DataSourceMode } from '@/types';
 
 const DEFAULT_API_BASE_URL = 'http://localhost:5000/api/v1';
-const DEFAULT_APP_NAME = 'VahaniQ';
+const DEFAULT_APP_NAME = 'FleetAI';
 const DEFAULT_MAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
 const DEFAULT_ROUTING_BASE_URL = 'https://router.project-osrm.org';
 const DEFAULT_VOICE_API_URL = 'http://localhost:4000';
