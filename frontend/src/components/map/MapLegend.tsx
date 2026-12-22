@@ -19,14 +19,14 @@ export function MapLegend({ layerVisibility, mapTheme }: MapLegendProps) {
   const isDark = mapTheme === 'dark';
 
   const surface = isDark
-    ? 'border-slate-700/80 bg-[#0f1f30]/92 text-slate-200'
-    : 'border-[var(--border-default)] bg-white/95 text-[var(--text-secondary)]';
+    ? 'glass-float-dark border text-slate-200'
+    : 'glass-float border text-[var(--text-secondary)]';
 
   return (
     <div
       aria-label="Map legend"
       className={cn(
-        'absolute bottom-7 left-3 z-10 max-w-[calc(100vw-2.5rem)] rounded-[var(--radius-md)] border text-[11px] shadow-[var(--shadow-card)] backdrop-blur-xs sm:max-w-[460px]',
+        'absolute bottom-9 left-3 z-10 max-w-[calc(100vw-2.5rem)] rounded-[12px] border text-[11px] sm:max-w-[460px]',
         surface,
       )}
     >

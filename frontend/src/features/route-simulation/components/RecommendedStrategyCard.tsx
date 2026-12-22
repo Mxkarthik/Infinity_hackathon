@@ -18,9 +18,10 @@ export function RecommendedStrategyCard({
 }: RecommendedStrategyCardProps) {
   return (
     <Card
+      variant="hero"
       className={cn(
-        'border-l-4 border-l-[var(--color-emerald-600)] p-3.5 text-xs transition-opacity',
-        isInspected && 'ring-1 ring-[var(--color-teal-700)]/30',
+        'v27-interactive-card border-l-4 border-l-[#006452] p-3.5 text-xs',
+        isInspected && 'ring-1 ring-[#006452]/35',
         isOutdated && 'opacity-65',
       )}
     >
@@ -32,10 +33,10 @@ export function RecommendedStrategyCard({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             <CheckCircle2
-              className="h-4 w-4 text-[var(--color-emerald-600)]"
+              className="h-4 w-4 text-[#006452]"
               aria-hidden="true"
             />
-            <span className="font-semibold text-[var(--text-primary)]">
+            <span className="font-display font-bold text-[var(--text-primary)]">
               {strategy.label}
             </span>
           </div>
@@ -46,7 +47,7 @@ export function RecommendedStrategyCard({
 
         <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-[var(--text-secondary)]">
           <span className="inline-flex items-center gap-1 font-mono font-semibold">
-            <Truck className="h-3.5 w-3.5 text-[var(--color-teal-700)]" aria-hidden="true" />
+            <Truck className="h-3.5 w-3.5 text-[#006452]" aria-hidden="true" />
             {strategy.vehicleId}
           </span>
           <span className="capitalize">({strategy.ownershipType})</span>
@@ -54,22 +55,22 @@ export function RecommendedStrategyCard({
           <span>• {strategy.travelDurationMinutes} min</span>
         </div>
 
-        <div className="mt-2.5 grid grid-cols-3 gap-2 rounded-[var(--radius-md)] bg-[var(--color-emerald-50)]/70 p-2">
+        <div className="mt-2.5 grid grid-cols-3 gap-2 rounded-[var(--radius-md)] border border-[#b6dccb]/60 bg-white/75 p-2.5">
           <div>
             <p className="text-[10px] text-[var(--text-muted)]">Expenditure</p>
-            <p className="font-bold text-[var(--text-primary)]">
+            <p className="font-display text-sm font-bold text-[var(--text-primary)]">
               {formatCurrencyInr(strategy.modeledExpenditureInr)}
             </p>
           </div>
           <div>
             <p className="text-[10px] text-[var(--text-muted)]">Contribution</p>
-            <p className="font-bold text-[var(--color-emerald-700)]">
+            <p className="font-display text-sm font-bold text-[var(--color-emerald-700)]">
               {formatCurrencyInr(strategy.estimatedContributionInr)}
             </p>
           </div>
           <div>
             <p className="text-[10px] text-[var(--text-muted)]">Slack</p>
-            <p className="font-bold text-[var(--color-teal-700)]">
+            <p className="font-display text-sm font-bold text-[#006452]">
               {strategy.deliveryTimeSlackMinutes} min
             </p>
           </div>

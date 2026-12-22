@@ -23,7 +23,7 @@ export function SimulationHeader({
     <Card className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
       <div className="min-w-0 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-sm font-bold text-[var(--text-primary)]">
+          <h2 className="font-display text-[15px] font-bold text-[var(--text-primary)]">
             Transportation Simulation
           </h2>
           <Badge variant="brand" className="font-mono text-[10px]">

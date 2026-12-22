@@ -14,9 +14,12 @@ export interface UseMapOptions {
   containerRef: RefObject<HTMLDivElement | null>;
   initialCenter: LngLatTuple;
   initialZoom: number;
+  initialPitch?: number;
+  initialBearing?: number;
   styleUrl: string;
   mapTheme: MapAppearance;
   retryKey: number;
+  styleTransform?: (map: MapLibreMap, theme: MapAppearance) => void;
   onMapReady?: () => void;
   onMapError?: (error: MapErrorInfo) => void;
   onStyleSwitchRollback?: (restoredTheme: MapAppearance) => void;
@@ -63,9 +66,12 @@ export function useMap({
   containerRef,
   initialCenter,
   initialZoom,
+  initialPitch = 0,
+  initialBearing = 0,
   styleUrl,
   mapTheme,
   retryKey,
+  styleTransform,
   onMapReady,
   onMapError,
   onStyleSwitchRollback,
@@ -82,8 +88,11 @@ export function useMap({
   const onMapReadyRef = useRef(onMapReady);
   const onMapErrorRef = useRef(onMapError);
   const onRollbackRef = useRef(onStyleSwitchRollback);
+  const styleTransformRef = useRef(styleTransform ?? applyBasemapThemeOverrides);
   const initialCenterRef = useRef(initialCenter);
   const initialZoomRef = useRef(initialZoom);
+  const initialPitchRef = useRef(initialPitch);
+  const initialBearingRef = useRef(initialBearing);
   const initialStyleUrlRef = useRef(styleUrl);
   const currentStyleUrlRef = useRef(styleUrl);
   const lastWorkingRef = useRef<{ url: string; theme: MapAppearance }>({
@@ -97,7 +106,8 @@ export function useMap({
     onMapReadyRef.current = onMapReady;
     onMapErrorRef.current = onMapError;
     onRollbackRef.current = onStyleSwitchRollback;
-  }, [onMapReady, onMapError, onStyleSwitchRollback]);
+    styleTransformRef.current = styleTransform ?? applyBasemapThemeOverrides;
+  }, [onMapReady, onMapError, onStyleSwitchRollback, styleTransform]);
 
   useEffect(() => {
     themeRef.current = mapTheme;
@@ -141,6 +151,8 @@ export function useMap({
         style: mountStyleUrl,
         center: [initialCenterRef.current[0], initialCenterRef.current[1]],
         zoom: initialZoomRef.current,
+        pitch: initialPitchRef.current,
+        bearing: initialBearingRef.current,
         attributionControl: false,
         dragRotate: false,
         pitchWithRotate: false,
@@ -153,7 +165,7 @@ export function useMap({
           compact: false,
           customAttribution: 'OpenFreeMap · © OpenStreetMap contributors',
         }),
-        'bottom-right',
+        'bottom-left',
       );
     } catch (initErr) {
       const message =
@@ -174,7 +186,7 @@ export function useMap({
       if (disposed) {
         return;
       }
-      applyBasemapThemeOverrides(instance, themeRef.current);
+      styleTransformRef.current(instance, themeRef.current);
       ensureMapMarkerIcons(instance);
       lastWorkingRef.current = { url: mountStyleUrl, theme: themeRef.current };
       hasStyleLoaded = true;
@@ -259,7 +271,7 @@ export function useMap({
       return;
     }
     if (currentStyleUrlRef.current === styleUrl && styleRetryCounter === 0) {
-      applyBasemapThemeOverrides(mapInstance, mapTheme);
+      styleTransformRef.current(mapInstance, mapTheme);
       return;
     }
 
@@ -299,7 +311,7 @@ export function useMap({
       onRollbackRef.current?.(fallback.theme);
       try {
         mapInstance.once('style.load', () => {
-          applyBasemapThemeOverrides(mapInstance, fallback.theme);
+          styleTransformRef.current(mapInstance, fallback.theme);
           ensureMapMarkerIcons(mapInstance);
           restoreCamera();
           setStyleVersion((v) => v + 1);
@@ -315,7 +327,7 @@ export function useMap({
         return;
       }
       window.clearTimeout(switchTimeoutId);
-      applyBasemapThemeOverrides(mapInstance, mapTheme);
+      styleTransformRef.current(mapInstance, mapTheme);
       ensureMapMarkerIcons(mapInstance);
       restoreCamera();
       lastWorkingRef.current = { url: styleUrl, theme: mapTheme };

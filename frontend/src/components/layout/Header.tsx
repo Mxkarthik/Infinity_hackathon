@@ -1,157 +1,102 @@
-import { MapPin, Menu, Phone } from 'lucide-react';
-import { appConfig } from '@/config';
-import { REGION_DEFINITIONS, type MapRegionId } from '@/components/map';
-import { Badge, BrandLogo, Button } from '@/components/ui';
-import { useAppStore, useFreightStore, useVoiceStore } from '@/stores';
+import { NavLink, useLocation } from 'react-router-dom';
+import { appConfig, isNavItemActive, navigationItems } from '@/config';
+import { BrandLogo } from '@/components/ui';
 import { cn } from '@/utils';
 
-export interface HeaderProps {
-  pageTitle: string;
-}
+const SHORT_LABELS: Record<string, string> = {
+  overview: 'Overview',
+  'freight-demand': 'Demand',
+  'fleet-planning': 'Planning',
+  'decision-history': 'Dispatch',
+};
 
-export function Header({ pageTitle }: HeaderProps) {
-  const isSidebarCollapsed = useAppStore((state) => state.isSidebarCollapsed);
-  const dataMode = useAppStore((state) => state.dataMode);
-  const setMobileNavOpen = useAppStore((state) => state.setMobileNavOpen);
-
-  const selectedRegion = useFreightStore((state) => state.selectedRegion);
-  const setSelectedRegion = useFreightStore((state) => state.setSelectedRegion);
-
-  const isAdvisorOpen = useVoiceStore((state) => state.isOpen);
-  const voiceBackendStatus = useVoiceStore((state) => state.backendStatus);
-  const openAdvisor = useVoiceStore((state) => state.openDrawer);
-  const minimizeAdvisor = useVoiceStore((state) => state.minimizeDrawer);
-
-  const isDemoMode = dataMode === 'mock';
-
-  const advisorIndicatorClass =
-    voiceBackendStatus === 'connected'
-      ? 'bg-emerald-400'
-      : voiceBackendStatus === 'degraded' || voiceBackendStatus === 'checking'
-        ? 'bg-amber-300'
-        : 'bg-slate-300';
-
-  const advisorStatusTitle =
-    voiceBackendStatus === 'connected'
-      ? 'Fleet AI Advisor connected (turn-based voice & text)'
-      : voiceBackendStatus === 'degraded'
-        ? 'Fleet AI Advisor reachable — voice providers partially configured'
-        : voiceBackendStatus === 'checking'
-          ? 'Checking Fleet AI Advisor backend connectivity…'
-          : 'Open Fleet AI Advisor (voice backend currently offline)';
+/**
+ * True Floating Glassmorphic Capsule Navbar:
+ * - Zero full-width header background, border, or wrapper
+ * - Fixed at top: 16px, centered, constant dimensions throughout scrolling
+ * - Content visibly moves & blurs behind rgba(255,255,255,0.44) + blur(24px)
+ * - Contains ONLY: compact Fleet AI brand icon | Overview | Freight Demand | Fleet Planning | Fleet Dispatch
+ * - Separate subtle top-left brand wordmark and top-right Fleet Owner chip
+ * - Permanent AI Advisor header trigger removed so Fleet Assistant appears strictly
+ *   post-simulation inside /fleet-planning.
+ */
+export function Header() {
+  const { pathname } = useLocation();
 
   return (
-    <header className="sticky top-0 z-30 flex h-[var(--header-height)] shrink-0 items-center border-b border-[var(--border-default)] bg-[var(--surface-header)]">
-      {/* Brand cell aligned with left sidebar width on desktop */}
-      <div
-        className={cn(
-          'flex h-full shrink-0 items-center border-r border-[var(--border-subtle)] px-4 transition-[width] duration-200',
-          isSidebarCollapsed
-            ? 'lg:w-[var(--sidebar-width-collapsed)] lg:justify-center lg:px-2'
-            : 'lg:w-[var(--sidebar-width-expanded)] lg:px-5',
-        )}
+    <>
+      {/* Separate floating top-left Fleet AI wordmark (desktop lg+ only; no header bar behind it) */}
+      <NavLink
+        to="/"
+        title={`${appConfig.name} — ${appConfig.tagline}`}
+        className="fixed top-[26px] left-6 z-[950] hidden items-center rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0f766e] lg:inline-flex"
       >
-        <button
-          type="button"
-          onClick={() => setMobileNavOpen(true)}
-          aria-label="Open navigation menu"
-          className="mr-3 rounded-[var(--radius-md)] p-1.5 text-[var(--text-secondary)] hover:bg-[var(--surface-muted)] lg:hidden"
+        <BrandLogo />
+      </NavLink>
+
+      {/* Center: Single Independent Fixed Glassmorphic Capsule */}
+      <nav
+        aria-label="Primary navigation"
+        className="fleet-floating-nav"
+      >
+        <NavLink
+          to="/"
+          title={`${appConfig.name} — ${appConfig.tagline}`}
+          aria-label="Fleet AI home"
+          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0f766e]"
         >
-          <Menu className="h-5 w-5" aria-hidden="true" />
-        </button>
+          <BrandLogo compact className="[&_svg]:h-7 [&_svg]:w-7" />
+        </NavLink>
 
-        <span title={`${appConfig.name} — ${appConfig.tagline}`} className="flex items-center">
-          {isSidebarCollapsed ? (
-            <span className="hidden lg:inline-flex">
-              <BrandLogo compact />
-            </span>
-          ) : null}
-          <span className={cn('inline-flex', isSidebarCollapsed && 'lg:hidden')}>
-            <BrandLogo />
-          </span>
-        </span>
-      </div>
+        <span
+          aria-hidden="true"
+          className="mx-0.5 h-5 w-px shrink-0 bg-[#0f172a]/12"
+        />
 
-      {/* Main header content */}
-      <div className="flex min-w-0 flex-1 items-center justify-between gap-3 px-4 sm:px-6">
-        <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
-          <h1 className="truncate text-base font-semibold tracking-tight text-[var(--text-primary)] sm:text-lg">
-            {pageTitle}
-          </h1>
-          {isDemoMode ? (
-            <Badge variant="warning" className="hidden sm:inline-flex">
-              Demo Mode
-            </Badge>
-          ) : (
-            <Badge variant="positive" className="hidden sm:inline-flex">
-              Live API
-            </Badge>
-          )}
-        </div>
-
-        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-          {/* Header region selector synced with shared freight store */}
-          <label className="hidden items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--surface-subtle)] px-2.5 py-1 text-xs md:flex">
-            <MapPin className="h-3.5 w-3.5 shrink-0 text-[var(--color-teal-700)]" aria-hidden="true" />
-            <span className="sr-only">Active region</span>
-            <select
-              aria-label="Select corridor region"
-              value={selectedRegion}
-              onChange={(e) => setSelectedRegion(e.target.value as MapRegionId)}
-              className="bg-transparent text-xs font-medium text-[var(--text-primary)] focus:outline-none"
-            >
-              {REGION_DEFINITIONS.map((region) => (
-                <option key={region.id} value={region.id}>
-                  {region.label}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => (isAdvisorOpen ? minimizeAdvisor() : openAdvisor())}
-            aria-label={
-              isAdvisorOpen ? 'Minimize AI Advisor drawer' : advisorStatusTitle
-            }
-            aria-expanded={isAdvisorOpen}
-            title={advisorStatusTitle}
-            className="gap-1.5"
-          >
-            <Phone className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span className="hidden sm:inline">AI Advisor</span>
-            <span
+        {navigationItems.map((item) => {
+          const active = isNavItemActive(item.id, pathname);
+          const shortLabel = SHORT_LABELS[item.id] ?? item.label;
+          return (
+            <NavLink
+              key={item.id}
+              to={item.path}
+              end={item.path === '/'}
+              aria-current={active ? 'page' : undefined}
               className={cn(
-                'h-2 w-2 shrink-0 rounded-full ring-1 ring-white/40',
-                advisorIndicatorClass,
+                'fleet-nav-item h-9 px-2.5 text-[12px] sm:h-10 sm:px-4 sm:text-[13.5px]',
+                'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0f766e]',
+                active && 'fleet-nav-item-active',
               )}
-              aria-hidden="true"
-            />
-          </Button>
-
-          {/* User profile placeholder */}
-          <div
-            className="flex items-center gap-2.5 border-l border-[var(--border-subtle)] pl-2.5 sm:pl-3"
-            aria-label="User profile placeholder"
-          >
-            <div
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--border-default)] bg-[var(--color-navy-900)] text-xs font-semibold text-white"
-              aria-hidden="true"
             >
-              {appConfig.userPlaceholder.initials}
-            </div>
-            <div className="hidden leading-tight xl:block">
-              <p className="text-xs font-semibold text-[var(--text-primary)]">
-                {appConfig.userPlaceholder.displayName}
-              </p>
-              <p className="text-[11px] text-[var(--text-muted)]">
-                {appConfig.userPlaceholder.role}
-              </p>
-            </div>
+              <span className="hidden md:inline">{item.label}</span>
+              <span className="md:hidden">{shortLabel}</span>
+            </NavLink>
+          );
+        })}
+      </nav>
+
+      {/* Separate floating top-right Owner Profile */}
+      <div className="fixed top-[20px] right-6 z-[950] hidden items-center gap-2 lg:flex">
+        <div
+          className="fleet-float-chip flex h-10 items-center gap-2 rounded-full py-1 pr-3 pl-1.5"
+          aria-label="User profile placeholder"
+        >
+          <div
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#e8f5f1] text-[11px] font-bold text-[#0f766e] ring-1 ring-[#99f6e4]"
+            aria-hidden="true"
+          >
+            {appConfig.userPlaceholder.initials}
+          </div>
+          <div className="hidden leading-tight xl:block">
+            <p className="text-[11.5px] font-semibold text-[#0f172a]">
+              {appConfig.userPlaceholder.displayName}
+            </p>
+            <p className="text-[10px] text-[#475569]">
+              {appConfig.userPlaceholder.role}
+            </p>
           </div>
         </div>
       </div>
-    </header>
+    </>
   );
 }

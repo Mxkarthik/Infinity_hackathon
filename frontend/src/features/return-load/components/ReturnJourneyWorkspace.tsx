@@ -15,7 +15,7 @@ import type {
   VehicleFeatureCollection,
 } from '@/components/map/map.types';
 import { computeBounds, demandToGeoJson, toValidLngLat } from '@/components/map/utils/geojson';
-import { Badge, Button, Card, EmptyState } from '@/components/ui';
+import { Badge, Button, Card, EmptyState, WorkflowPipelineBanner } from '@/components/ui';
 import {
   AssignmentConfirmation,
   AssignmentReviewModal,
@@ -556,11 +556,13 @@ export function ReturnJourneyWorkspace() {
 
   return (
     <div className="flex flex-col gap-3.5">
+      <WorkflowPipelineBanner activeStep="simulate" />
+
       {/* Header */}
       <Card className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-sm font-bold text-[var(--text-primary)]">
+            <h2 className="font-display text-[15px] font-bold text-[var(--text-primary)]">
               Return Journey Intelligence
             </h2>
             <Badge variant="brand" className="font-mono text-[10px]">

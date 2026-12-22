@@ -19,7 +19,7 @@ export interface VehicleSelectionPanelProps {
 }
 
 const MODE_OPTIONS: ReadonlyArray<{ value: VehicleSelectionMode; label: string }> = [
-  { value: 'automatic', label: 'Automatic' },
+  { value: 'automatic', label: 'Hybrid (Auto)' },
   { value: 'leased_only', label: 'Leased only' },
   { value: 'spot_only', label: 'Spot only' },
 ];
@@ -100,7 +100,7 @@ export function VehicleSelectionPanel({
 
         <p className="text-[10px] text-[var(--text-subtle)]">
           {selectionMode === 'automatic'
-            ? 'Recommended: evaluate all eligible leased and spot candidates in Phase 04.'
+            ? 'Recommended: evaluate all eligible leased and spot candidates together to maximize modeled contribution.'
             : selectionMode === 'leased_only'
               ? 'Restricted to owner-leased vehicles only.'
               : 'Restricted to spot-market quotations only.'}
