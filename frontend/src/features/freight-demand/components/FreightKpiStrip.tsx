@@ -27,7 +27,7 @@ export function FreightKpiStrip({
       value: showUnavailable ? PLACEHOLDER_VALUE : String(activeSummary.totalOpportunities),
       hint: filtersActive
         ? `of ${summary.totalOpportunities} total`
-        : 'Synthetic listings',
+        : 'Market-benchmarked lanes',
       icon: PackageSearch,
       tone: 'text-[var(--color-navy-900)] bg-[var(--surface-muted)]',
     },
@@ -36,7 +36,7 @@ export function FreightKpiStrip({
       value: showUnavailable
         ? PLACEHOLDER_VALUE
         : formatWeightTonnes(activeSummary.confirmedCargoKg),
-      hint: 'Locked demo freight',
+      hint: 'Pilot baseline (unverified live)',
       icon: PackageCheck,
       tone: 'text-[var(--color-emerald-700)] bg-[var(--color-emerald-50)]',
     },

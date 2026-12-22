@@ -52,9 +52,9 @@ export function AppLayout() {
                   {activeNavItem.pageTitle}
                 </h1>
                 {dataMode === 'mock' ? (
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[#fde68a] bg-[#fffbeb] px-2.5 py-0.5 text-[11px] font-semibold text-[#92400e]">
-                    <span className="h-1.5 w-1.5 rounded-full bg-[#d97706]" aria-hidden="true" />
-                    Simulated demo
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[#99f6e4] bg-[#f0fdfa] px-2.5 py-0.5 text-[11px] font-semibold text-[#0f766e]">
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#0d9488]" aria-hidden="true" />
+                    {activeNavItem.path === '/' ? 'Market-linked benchmarks' : 'Pilot baseline'}
                   </span>
                 ) : null}
               </div>

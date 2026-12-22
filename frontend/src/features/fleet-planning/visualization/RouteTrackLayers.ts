@@ -1,21 +1,121 @@
 import type { Feature, FeatureCollection, LineString, MultiLineString } from 'geojson';
 import type { GeoJSONSource, Map as MapLibreMap, MapLayerMouseEvent } from 'maplibre-gl';
-import type { RoutingFetchResult } from '@/types/optimization.types';
 import type { MapTheme } from '@/components/map/map.types';
+import type { RoutingFetchResult, RoutingProviderRoute } from '@/types/optimization.types';
 
 const SRC_PRIMARY = 'fp-route-primary-src';
-const SRC_ALT = 'fp-route-alt-src';
+const SRC_SHORTEST = 'fp-route-shortest-src';
+const SRC_ALT_COST = 'fp-route-alt-cost-src';
+const SRC_ALT_DIST = 'fp-route-alt-dist-src';
 const CHEVRON_ICON_ID = 'fp-route-chevron';
 
 const LAYER_IDS = [
-  'fp-route-alt-casing',
-  'fp-route-alt-dash',
+  'fp-route-alt-dist-casing',
+  'fp-route-alt-dist-dash',
+  'fp-route-alt-cost-casing',
+  'fp-route-alt-cost-dash',
+  'fp-route-shortest-casing',
+  'fp-route-shortest-core',
   'fp-route-primary-glow',
   'fp-route-primary-casing',
   'fp-route-primary-core',
   'fp-route-primary-highlight',
   'fp-route-primary-chevrons',
 ] as const;
+
+export type ClassifiedRouteRole =
+  | 'optimized'
+  | 'shortest'
+  | 'higher_cost'
+  | 'longer_distance';
+
+export interface ClassifiedRoadRoute {
+  route: RoutingProviderRoute;
+  role: ClassifiedRouteRole;
+  isAlsoShortest: boolean;
+}
+
+function geometrySignature(geometry: LineString | MultiLineString): string {
+  const coords =
+    geometry.type === 'LineString'
+      ? geometry.coordinates
+      : geometry.coordinates.flat();
+  if (coords.length === 0) return 'empty';
+  const step = Math.max(1, Math.floor(coords.length / 12));
+  const sampled: string[] = [];
+  for (let i = 0; i < coords.length; i += step) {
+    const pt = coords[i];
+    if (pt && typeof pt[0] === 'number' && typeof pt[1] === 'number') {
+      sampled.push(`${pt[0].toFixed(4)},${pt[1].toFixed(4)}`);
+    }
+  }
+  const last = coords[coords.length - 1];
+  if (last && typeof last[0] === 'number' && typeof last[1] === 'number') {
+    sampled.push(`${last[0].toFixed(4)},${last[1].toFixed(4)}`);
+  }
+  return `${coords.length}:${sampled.join('|')}`;
+}
+
+/**
+ * Deduplicates identical road geometries returned by the routing provider
+ * and classifies distinct routes into optimized, shortest, longer-distance, or higher-cost roles.
+ */
+export function classifyAndDeduplicateRoutes(
+  routes: readonly RoutingProviderRoute[],
+  selectedRouteId: string | null,
+): ClassifiedRoadRoute[] {
+  if (routes.length === 0) return [];
+
+  const seenSignatures = new Set<string>();
+  const unique: RoutingProviderRoute[] = [];
+  for (const r of routes) {
+    const sig = geometrySignature(r.geometry);
+    if (seenSignatures.has(sig)) continue;
+    seenSignatures.add(sig);
+    unique.push(r);
+  }
+  if (unique.length === 0) return [];
+
+  const primary =
+    unique.find((r) => r.routeId === selectedRouteId) ?? unique[0]!;
+
+  let shortest = unique[0]!;
+  for (const r of unique) {
+    if (r.distanceKm < shortest.distanceKm) {
+      shortest = r;
+    }
+  }
+
+  const isPrimaryAlsoShortest = primary.routeId === shortest.routeId;
+  const result: ClassifiedRoadRoute[] = [
+    {
+      route: primary,
+      role: 'optimized',
+      isAlsoShortest: isPrimaryAlsoShortest,
+    },
+  ];
+
+  for (const r of unique) {
+    if (r.routeId === primary.routeId) continue;
+    if (r.routeId === shortest.routeId && !isPrimaryAlsoShortest) {
+      result.push({
+        route: r,
+        role: 'shortest',
+        isAlsoShortest: true,
+      });
+      continue;
+    }
+    const role: ClassifiedRouteRole =
+      r.distanceKm > primary.distanceKm ? 'longer_distance' : 'higher_cost';
+    result.push({
+      route: r,
+      role,
+      isAlsoShortest: false,
+    });
+  }
+
+  return result;
+}
 
 function createChevronImageData(): ImageData {
   const size = 32;
@@ -37,14 +137,6 @@ function createChevronImageData(): ImageData {
     return ctx.getImageData(0, 0, size, size);
   }
   return new ImageData(size, size);
-}
-
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== 'undefined' &&
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  );
 }
 
 /**
@@ -70,20 +162,59 @@ export function computeBearingDeg(
 export interface MountRouteTrackOptions {
   routingResult: RoutingFetchResult | null;
   selectedRouteId: string | null;
+  highlightedRouteId?: string | null;
   visible: boolean;
   mapTheme: MapTheme;
   onSelectAltRoute?: (routeId: string) => void;
 }
 
+function toFeatureCollection(
+  items: readonly ClassifiedRoadRoute[],
+): FeatureCollection<LineString | MultiLineString> {
+  return {
+    type: 'FeatureCollection',
+    features: items.map(
+      ({ route, role }): Feature<LineString | MultiLineString> => ({
+        type: 'Feature',
+        properties: { routeId: route.routeId, label: route.label, role },
+        geometry: route.geometry,
+      }),
+    ),
+  };
+}
+
+function upsertGeoJsonSource(
+  map: MapLibreMap,
+  sourceId: string,
+  data: FeatureCollection<LineString | MultiLineString>,
+): void {
+  const existing = map.getSource(sourceId) as GeoJSONSource | undefined;
+  if (existing) {
+    existing.setData(data);
+  } else {
+    map.addSource(sourceId, { type: 'geojson', data });
+  }
+}
+
 /**
- * Mounts layered emerald road geometry + directional white chevrons + dashed slate alternatives
- * strictly from genuine OSRM routing responses. Zero lines drawn when OSRM is unavailable.
+ * Mounts classified, deduplicated road geometry layers:
+ * - Optimized (#087568 solid emerald, 4-5px, rounded joins, casing, chevrons)
+ * - Shortest distinct (#2563EB solid blue, 3-4px)
+ * - Higher-cost alternative (#64748B dotted slate, ~3px)
+ * - Longer-distance alternative (#D97706 dotted amber, ~3px)
  */
 export function mountRouteTrackLayers(
   map: MapLibreMap,
   options: MountRouteTrackOptions,
 ): () => void {
-  const { routingResult, selectedRouteId, visible, mapTheme, onSelectAltRoute } = options;
+  const {
+    routingResult,
+    selectedRouteId,
+    highlightedRouteId = null,
+    visible,
+    mapTheme,
+    onSelectAltRoute,
+  } = options;
 
   const removeAll = () => {
     for (const id of LAYER_IDS) {
@@ -91,11 +222,10 @@ export function mountRouteTrackLayers(
         map.removeLayer(id);
       }
     }
-    if (map.getSource(SRC_PRIMARY)) {
-      map.removeSource(SRC_PRIMARY);
-    }
-    if (map.getSource(SRC_ALT)) {
-      map.removeSource(SRC_ALT);
+    for (const srcId of [SRC_PRIMARY, SRC_SHORTEST, SRC_ALT_COST, SRC_ALT_DIST]) {
+      if (map.getSource(srcId)) {
+        map.removeSource(srcId);
+      }
     }
   };
 
@@ -109,91 +239,149 @@ export function mountRouteTrackLayers(
     return () => undefined;
   }
 
-  const primary =
-    routingResult.routes.find((r) => r.routeId === selectedRouteId) ??
-    routingResult.routes[0];
-  if (!primary) {
+  const classified = classifyAndDeduplicateRoutes(
+    routingResult.routes,
+    selectedRouteId,
+  );
+  if (classified.length === 0) {
     removeAll();
     return () => undefined;
   }
-  const alternatives = routingResult.routes.filter((r) => r.routeId !== primary.routeId);
 
-  const primaryGeoJson: FeatureCollection<LineString | MultiLineString> = {
-    type: 'FeatureCollection',
-    features: [
-      {
-        type: 'Feature',
-        properties: { routeId: primary.routeId, label: primary.label },
-        geometry: primary.geometry,
-      },
-    ],
-  };
-
-  const altGeoJson: FeatureCollection<LineString | MultiLineString> = {
-    type: 'FeatureCollection',
-    features: alternatives.map(
-      (alt): Feature<LineString | MultiLineString> => ({
-        type: 'Feature',
-        properties: { routeId: alt.routeId, label: alt.label },
-        geometry: alt.geometry,
-      }),
-    ),
-  };
+  const primaryItems = classified.filter((c) => c.role === 'optimized');
+  const shortestItems = classified.filter((c) => c.role === 'shortest');
+  const altCostItems = classified.filter((c) => c.role === 'higher_cost');
+  const altDistItems = classified.filter((c) => c.role === 'longer_distance');
 
   if (!map.hasImage(CHEVRON_ICON_ID)) {
     map.addImage(CHEVRON_ICON_ID, createChevronImageData(), { pixelRatio: 2 });
   }
 
-  // Upsert sources cleanly
-  const existingAlt = map.getSource(SRC_ALT) as GeoJSONSource | undefined;
-  if (existingAlt) {
-    existingAlt.setData(altGeoJson);
-  } else {
-    map.addSource(SRC_ALT, { type: 'geojson', data: altGeoJson });
-  }
-
-  const existingPrimary = map.getSource(SRC_PRIMARY) as GeoJSONSource | undefined;
-  if (existingPrimary) {
-    existingPrimary.setData(primaryGeoJson);
-  } else {
-    map.addSource(SRC_PRIMARY, { type: 'geojson', data: primaryGeoJson });
-  }
+  upsertGeoJsonSource(map, SRC_ALT_DIST, toFeatureCollection(altDistItems));
+  upsertGeoJsonSource(map, SRC_ALT_COST, toFeatureCollection(altCostItems));
+  upsertGeoJsonSource(map, SRC_SHORTEST, toFeatureCollection(shortestItems));
+  upsertGeoJsonSource(map, SRC_PRIMARY, toFeatureCollection(primaryItems));
 
   const isDark = mapTheme === 'dark';
+  const casingColor = isDark ? '#0F172A' : '#FFFFFF';
 
-  // Alternative genuine road corridors (muted dashed slate with subtle casing)
-  if (!map.getLayer('fp-route-alt-casing')) {
+  // 1. Longer-distance / higher-cost alternative (#C18B35 muted amber dotted line, 3.5px, [1, 2])
+  if (!map.getLayer('fp-route-alt-dist-casing')) {
     map.addLayer({
-      id: 'fp-route-alt-casing',
+      id: 'fp-route-alt-dist-casing',
       type: 'line',
-      source: SRC_ALT,
+      source: SRC_ALT_DIST,
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: {
-        'line-color': isDark ? '#0F172A' : '#FFFFFF',
-        'line-width': ['interpolate', ['linear'], ['zoom'], 7, 5, 12, 7.5],
-        'line-opacity': 0.85,
+        'line-color': casingColor,
+        'line-width': 5.2,
+        'line-opacity': 0.88,
+      },
+    });
+  }
+  if (!map.getLayer('fp-route-alt-dist-dash')) {
+    map.addLayer({
+      id: 'fp-route-alt-dist-dash',
+      type: 'line',
+      source: SRC_ALT_DIST,
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': '#C18B35',
+        'line-width': [
+          'case',
+          ['==', ['get', 'routeId'], highlightedRouteId ?? ''],
+          4.8,
+          3.5,
+        ],
+        'line-dasharray': [1, 2],
+        'line-opacity': 0.9,
       },
     });
   } else {
-    map.setPaintProperty('fp-route-alt-casing', 'line-color', isDark ? '#0F172A' : '#FFFFFF');
+    map.setPaintProperty('fp-route-alt-dist-dash', 'line-width', [
+      'case',
+      ['==', ['get', 'routeId'], highlightedRouteId ?? ''],
+      4.8,
+      3.5,
+    ]);
   }
 
-  if (!map.getLayer('fp-route-alt-dash')) {
+  // 2. Alternative route (#64748B dotted slate-gray, 3.5px, opacity 0.90, [1, 2])
+  if (!map.getLayer('fp-route-alt-cost-casing')) {
     map.addLayer({
-      id: 'fp-route-alt-dash',
+      id: 'fp-route-alt-cost-casing',
       type: 'line',
-      source: SRC_ALT,
+      source: SRC_ALT_COST,
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': casingColor,
+        'line-width': 5.2,
+        'line-opacity': 0.88,
+      },
+    });
+  }
+  if (!map.getLayer('fp-route-alt-cost-dash')) {
+    map.addLayer({
+      id: 'fp-route-alt-cost-dash',
+      type: 'line',
+      source: SRC_ALT_COST,
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: {
         'line-color': isDark ? '#94A3B8' : '#64748B',
-        'line-width': ['interpolate', ['linear'], ['zoom'], 7, 2.5, 12, 3.6],
-        'line-dasharray': [2.2, 2.2],
+        'line-width': [
+          'case',
+          ['==', ['get', 'routeId'], highlightedRouteId ?? ''],
+          4.8,
+          3.5,
+        ],
+        'line-dasharray': [1, 2],
+        'line-opacity': 0.9,
+      },
+    });
+  } else {
+    map.setPaintProperty('fp-route-alt-cost-dash', 'line-width', [
+      'case',
+      ['==', ['get', 'routeId'], highlightedRouteId ?? ''],
+      4.8,
+      3.5,
+    ]);
+  }
+
+  // 3. Shortest-distance alternative when geographically distinct (dotted slate/blue so recommended emerald stays #1)
+  if (!map.getLayer('fp-route-shortest-casing')) {
+    map.addLayer({
+      id: 'fp-route-shortest-casing',
+      type: 'line',
+      source: SRC_SHORTEST,
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': casingColor,
+        'line-width': 5.2,
+        'line-opacity': 0.88,
+      },
+    });
+  }
+  if (!map.getLayer('fp-route-shortest-core')) {
+    map.addLayer({
+      id: 'fp-route-shortest-core',
+      type: 'line',
+      source: SRC_SHORTEST,
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': '#64748B',
+        'line-width': [
+          'case',
+          ['==', ['get', 'routeId'], highlightedRouteId ?? ''],
+          4.8,
+          3.5,
+        ],
+        'line-dasharray': [1, 2],
         'line-opacity': 0.9,
       },
     });
   }
 
-  // Primary stacked emerald route track: glow -> casing -> core -> mint highlight -> chevrons
+  // 4. Recommended Route (#008575 solid emerald, 6px width, subtle darker outline, highest visual priority)
   if (!map.getLayer('fp-route-primary-glow')) {
     map.addLayer({
       id: 'fp-route-primary-glow',
@@ -201,14 +389,13 @@ export function mountRouteTrackLayers(
       source: SRC_PRIMARY,
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: {
-        'line-color': '#2DD4BF',
-        'line-width': ['interpolate', ['linear'], ['zoom'], 7, 13, 12, 20],
-        'line-opacity': isDark ? 0.34 : 0.24,
-        'line-blur': 6,
+        'line-color': '#14B8A6',
+        'line-width': 12,
+        'line-opacity': isDark ? 0.16 : 0.1,
+        'line-blur': 4,
       },
     });
   }
-
   if (!map.getLayer('fp-route-primary-casing')) {
     map.addLayer({
       id: 'fp-route-primary-casing',
@@ -216,13 +403,12 @@ export function mountRouteTrackLayers(
       source: SRC_PRIMARY,
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: {
-        'line-color': '#065F55',
-        'line-width': ['interpolate', ['linear'], ['zoom'], 7, 8, 12, 11.5],
-        'line-opacity': 0.96,
+        'line-color': '#044D43',
+        'line-width': 8.5,
+        'line-opacity': 0.92,
       },
     });
   }
-
   if (!map.getLayer('fp-route-primary-core')) {
     map.addLayer({
       id: 'fp-route-primary-core',
@@ -230,12 +416,12 @@ export function mountRouteTrackLayers(
       source: SRC_PRIMARY,
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: {
-        'line-color': '#008F79',
-        'line-width': ['interpolate', ['linear'], ['zoom'], 7, 5, 12, 7.5],
+        'line-color': '#008575',
+        'line-width': 6,
+        'line-opacity': 1,
       },
     });
   }
-
   if (!map.getLayer('fp-route-primary-highlight')) {
     map.addLayer({
       id: 'fp-route-primary-highlight',
@@ -243,13 +429,12 @@ export function mountRouteTrackLayers(
       source: SRC_PRIMARY,
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: {
-        'line-color': '#A5F3D0',
-        'line-width': ['interpolate', ['linear'], ['zoom'], 7, 1.3, 12, 2.1],
-        'line-opacity': 0.72,
+        'line-color': '#A7F3D0',
+        'line-width': ['interpolate', ['linear'], ['zoom'], 7, 0.8, 12, 1.2],
+        'line-opacity': 0.44,
       },
     });
   }
-
   if (!map.getLayer('fp-route-primary-chevrons')) {
     map.addLayer({
       id: 'fp-route-primary-chevrons',
@@ -257,20 +442,25 @@ export function mountRouteTrackLayers(
       source: SRC_PRIMARY,
       layout: {
         'symbol-placement': 'line',
-        'symbol-spacing': 84,
+        'symbol-spacing': 90,
         'icon-image': CHEVRON_ICON_ID,
-        'icon-size': 0.62,
+        'icon-size': 0.54,
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
         'icon-rotation-alignment': 'map',
       },
       paint: {
-        'icon-opacity': 0.94,
+        'icon-opacity': 0.92,
       },
     });
   }
 
-  // Click handler on alternative dashed routes to switch preview cleanly
+  const clickableAltLayers = [
+    'fp-route-shortest-core',
+    'fp-route-alt-cost-dash',
+    'fp-route-alt-dist-dash',
+  ] as const;
+
   const handleAltClick = (event: MapLayerMouseEvent) => {
     const clickedId = event.features?.[0]?.properties?.routeId;
     if (typeof clickedId === 'string' && onSelectAltRoute) {
@@ -284,32 +474,18 @@ export function mountRouteTrackLayers(
     map.getCanvas().style.cursor = '';
   };
 
-  map.on('click', 'fp-route-alt-dash', handleAltClick);
-  map.on('mouseenter', 'fp-route-alt-dash', handleEnter);
-  map.on('mouseleave', 'fp-route-alt-dash', handleLeave);
-
-  // Subtle ambient glow breathing (stationary geometry — respects reduced-motion & hidden tabs)
-  let pulseTimer: number | null = null;
-  if (!prefersReducedMotion()) {
-    const startMs = Date.now();
-    const baseOpacity = isDark ? 0.3 : 0.22;
-    pulseTimer = window.setInterval(() => {
-      if (document.hidden || !map.getLayer('fp-route-primary-glow')) {
-        return;
-      }
-      const wave = Math.sin((Date.now() - startMs) / 900);
-      const opacity = baseOpacity + wave * 0.08;
-      map.setPaintProperty('fp-route-primary-glow', 'line-opacity', opacity);
-    }, 120);
+  for (const layerId of clickableAltLayers) {
+    map.on('click', layerId, handleAltClick);
+    map.on('mouseenter', layerId, handleEnter);
+    map.on('mouseleave', layerId, handleLeave);
   }
 
   return () => {
-    if (pulseTimer !== null) {
-      window.clearInterval(pulseTimer);
+    for (const layerId of clickableAltLayers) {
+      map.off('click', layerId, handleAltClick);
+      map.off('mouseenter', layerId, handleEnter);
+      map.off('mouseleave', layerId, handleLeave);
     }
-    map.off('click', 'fp-route-alt-dash', handleAltClick);
-    map.off('mouseenter', 'fp-route-alt-dash', handleEnter);
-    map.off('mouseleave', 'fp-route-alt-dash', handleLeave);
     removeAll();
   };
 }

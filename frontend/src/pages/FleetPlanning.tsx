@@ -27,7 +27,6 @@ import { Button, Card } from '@/components/ui';
 import {
   AllocationStrategySelector,
   assessAllVehicles,
-  assessmentsToVehicleGeoJson,
   FleetAvailabilityOverview,
   HybridAllocationWorkspace,
   PlanningSummary,
@@ -158,6 +157,32 @@ export function FleetPlanning() {
   const [assistantDismissed, setAssistantDismissed] = useState(false);
   const [detailsExpanded, setDetailsExpanded] = useState(false);
   const [truckPreviewUrl, setTruckPreviewUrl] = useState<string | null>(null);
+  const [hoveredStrategyId, setHoveredStrategyId] = useState<string | null>(null);
+
+  const distinctRouteCount =
+    routingResult?.status === 'available' ? routingResult.routes.length : 0;
+
+  const mapStrategyToOsrmRouteId = useCallback(
+    (strategyId: string | null): string | null => {
+      if (!strategyId || routingResult?.status !== 'available' || routingResult.routes.length === 0) {
+        return null;
+      }
+      const routes = routingResult.routes;
+      if (strategyId === 'Strategy B') {
+        return routes.find((r) => r.routeId === 'OSRM-ALT-NH16')?.routeId ?? routes[1]?.routeId ?? routes[0]!.routeId;
+      }
+      if (strategyId === 'Strategy C') {
+        return routes.find((r) => r.routeId === 'OSRM-ALT-COASTAL')?.routeId ?? routes[2]?.routeId ?? routes[0]!.routeId;
+      }
+      return routes[0]!.routeId;
+    },
+    [routingResult],
+  );
+
+  const highlightedOsrmRouteId = useMemo(
+    () => mapStrategyToOsrmRouteId(hoveredStrategyId),
+    [hoveredStrategyId, mapStrategyToOsrmRouteId],
+  );
 
   const hydratedShipmentIdRef = useRef<string | null>(null);
   const focusCounterRef = useRef(1);
@@ -186,10 +211,10 @@ export function FleetPlanning() {
         setFocusTarget({
           kind: 'bounds',
           bounds: [
-            [Math.min(o[0], d[0]), Math.min(o[1], d[1])],
-            [Math.max(o[0], d[0]), Math.max(o[1], d[1])],
+            [Math.min(o[0] - 0.024, d[0]), Math.min(o[1], d[1])],
+            [Math.max(o[0], d[0] + 0.044), Math.max(o[1], d[1] + 0.028)],
           ],
-          padding: 96,
+          padding: 124,
           maxZoom: 11.2,
           requestId: focusCounterRef.current++,
         });
@@ -309,10 +334,6 @@ export function FleetPlanning() {
         ? freightToGeoJson(opportunities)
         : shipmentToFreightMarkerGeoJson(shipment),
     [shipmentInputMode, opportunities, shipment],
-  );
-  const vehicleGeoJson = useMemo(
-    () => assessmentsToVehicleGeoJson(assessments, focusedVehicleId),
-    [assessments, focusedVehicleId],
   );
 
   const handleSelectExistingFreight = useCallback(
@@ -604,17 +625,19 @@ export function FleetPlanning() {
         <PlanningMapWorkspace
           shipment={shipment}
           freightGeoJson={freightGeoJson}
-          vehicleGeoJson={vehicleGeoJson}
           deliveryAllowanceMinutes={constraints.hardConstraints.deliveryAllowanceMinutes}
           routingStatus={backend ? 'idle' : routingStatus}
           candidateLabel={backend ? routeLabel ?? '' : undefined}
           routingResult={backend ? route.routing : routingResult}
           selectedOsrmRouteId={backend ? candidate?.routeId ?? null : selectedOsrmRouteId}
+          highlightedOsrmRouteId={backend ? null : highlightedOsrmRouteId}
           recommendedStrategy={backend ? candidate : recommendedStrategy}
+          inspectedStrategy={activeStrategy}
           layerVisibility={layerVisibility}
           focusTarget={focusTarget}
           pickingTarget={pickingTarget}
           hasSimulation={backend ? Boolean(candidate) : hasValidSimulation}
+          isAssistantVisible={showAssistant}
           onToggleLayer={handleToggleLayer}
           onSelectOsrmRouteId={selectOsrmRouteId}
           onSelectFreight={(id) => {
@@ -651,8 +674,20 @@ export function FleetPlanning() {
           selectedPreviewId={activeStrategy?.strategyId ?? null}
           approvedStrategyId={backend ? null : latestApprovedStrategyId}
           emptyMessage={active?.result.statusMessage}
+          distinctRouteCount={backend ? (candidate ? 1 : 0) : distinctRouteCount}
           isOutdated={isOutdated}
-          onSelectPreview={active ? id => setInspection({simulationId: active.result.simulationId, id}) : selectInspectedStrategy}
+          onSelectPreview={
+            active
+              ? (id) => setInspection({ simulationId: active.result.simulationId, id })
+              : (id) => {
+                  selectInspectedStrategy(id);
+                  const mappedRoute = mapStrategyToOsrmRouteId(id);
+                  if (mappedRoute) {
+                    selectOsrmRouteId(mappedRoute);
+                  }
+                }
+          }
+          onHoverStrategy={backend ? undefined : setHoveredStrategyId}
         />
 
         <FleetUtilizationPanel

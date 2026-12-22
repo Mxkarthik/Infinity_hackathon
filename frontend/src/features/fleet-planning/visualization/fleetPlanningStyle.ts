@@ -6,16 +6,16 @@ type PaintPropName = Parameters<MapLibreMap['setPaintProperty']>[1];
 type PaintPropValue = Parameters<MapLibreMap['setPaintProperty']>[2];
 
 export const FLEET_PLANNING_MAP_PALETTE = {
-  land: '#E5EFE7',
-  vegetation: '#BEDCC7',
-  water: '#8DCEDB',
-  waterway: '#76BDCE',
-  localRoads: '#F8FAFC',
-  majorRoads: '#E8D99C',
-  highwayCasing: '#D2BE75',
+  land: '#E6EEE8',
+  vegetation: '#BCD8C5',
+  water: '#91CDDE',
+  waterway: '#72B8CE',
+  localRoads: '#FAFCFD',
+  majorRoads: '#E5CE91',
+  highwayCasing: '#CDB575',
   labels: '#334155',
   labelHalo: '#F5FAF6',
-  boundary: '#9FB3A6',
+  boundary: '#9EB2A6',
 } as const;
 
 function safeSetPaint(
@@ -81,4 +81,16 @@ export function applyFleetPlanningBasemapStyle(
   safeSetPaint(map, 'label_city_capital', 'text-color', '#10242D');
   safeSetPaint(map, 'label_city_capital', 'text-halo-color', p.labelHalo);
   safeSetPaint(map, 'label_town', 'text-color', '#475569');
+  safeSetPaint(map, 'label_town', 'text-halo-color', p.labelHalo);
+
+  // Reduce micro-label clutter so corridor hubs & 3D assets command immediate hierarchy
+  for (const noisyLayer of ['label_village', 'label_other']) {
+    try {
+      if (map.getLayer(noisyLayer)) {
+        map.setLayoutProperty(noisyLayer, 'visibility', 'none');
+      }
+    } catch {
+      // Ignore if layer missing in alternate style
+    }
+  }
 }

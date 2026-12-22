@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Marker } from 'maplibre-gl';
-import { AlertCircle, Clock, Loader2, Route } from 'lucide-react';
+import { AlertCircle, AlertTriangle, Clock, Loader2, Route } from 'lucide-react';
 import { MapView } from '@/components/map/MapView';
 import {
   DEFAULT_OVERVIEW_CENTER,
@@ -15,41 +15,50 @@ import type {
   MapTheme,
   VehicleFeatureCollection,
 } from '@/components/map/map.types';
-import { toValidLngLat } from '@/components/map/utils/geojson';
+import {
+  createEmptyVehicleGeoJson,
+  toValidLngLat,
+} from '@/components/map/utils/geojson';
 import type { ShipmentInput } from '@/features/fleet-allocation/types/planning.types';
 import type {
   RoutingFetchResult,
   SimulatedStrategy,
 } from '@/types/optimization.types';
-import { cn } from '@/utils';
+import { cn, formatCurrencyInr } from '@/utils';
 import {
   buildStationaryTruckPlacements,
+  computeCorridorBounds,
+  computeRouteMidpoint,
   resolveActiveDistanceKm,
 } from '../planningWorkspace.utils';
-import { createDestinationTerminalLayer } from '../visualization/DestinationTerminalLayer';
+import { createFleet3DLayer } from '../visualization/Fleet3DLayer';
 import { applyFleetPlanningBasemapStyle } from '../visualization/fleetPlanningStyle';
-import { mountRouteTrackLayers } from '../visualization/RouteTrackLayers';
-import { createStaticTruckLayer } from '../visualization/StaticTruckLayer';
+import {
+  classifyAndDeduplicateRoutes,
+  mountRouteTrackLayers,
+} from '../visualization/RouteTrackLayers';
 import { PlanningMapToolbar } from './PlanningMapToolbar';
 
-const INITIAL_PITCH = 28;
+const INITIAL_PITCH = 34;
 const INITIAL_BEARING = -4;
+const EMPTY_VEHICLES: VehicleFeatureCollection = createEmptyVehicleGeoJson();
 
 function createEndpointPillElement(
   label: string,
   role: 'origin' | 'destination',
+  sublabel?: string,
 ): HTMLDivElement {
   const el = document.createElement('div');
   el.className = 'fp-endpoint-marker';
   el.style.display = 'inline-flex';
   el.style.alignItems = 'center';
   el.style.gap = '6px';
-  el.style.padding = '5px 11px';
+  el.style.padding = '4px 10px';
   el.style.borderRadius = '9999px';
   el.style.background = '#0B3A3D';
   el.style.color = '#FFFFFF';
   el.style.fontFamily = 'var(--font-display, system-ui, sans-serif)';
-  el.style.fontSize = '12px';
+  el.style.fontSize = '11.5px';
   el.style.fontWeight = '700';
   el.style.letterSpacing = '-0.01em';
   el.style.border = '1.5px solid rgba(255,255,255,0.92)';
@@ -73,26 +82,72 @@ function createEndpointPillElement(
 
   const text = document.createElement('span');
   text.textContent = label;
-
   el.appendChild(dot);
   el.appendChild(text);
+
+  if (sublabel) {
+    const tag = document.createElement('span');
+    tag.textContent = sublabel;
+    tag.style.fontSize = '9.5px';
+    tag.style.fontWeight = '600';
+    tag.style.opacity = '0.8';
+    tag.style.paddingLeft = '4px';
+    tag.style.borderLeft = '1px solid rgba(255,255,255,0.35)';
+    el.appendChild(tag);
+  }
+
+  return el;
+}
+
+function createRouteCalloutElement(
+  text: string,
+  variant: 'recommended' | 'preview' | 'alternative',
+): HTMLDivElement {
+  const el = document.createElement('div');
+  el.className = variant === 'recommended' ? 'fp-route-label-primary' : 'fp-route-label-alt';
+  el.textContent = text;
+  el.style.padding = variant === 'recommended' ? '4px 11px' : '3px 10px';
+  el.style.borderRadius = '9999px';
+  el.style.background =
+    variant === 'recommended'
+      ? '#078675'
+      : variant === 'preview'
+        ? '#1E293B'
+        : 'rgba(255,255,255,0.94)';
+  el.style.color = variant === 'alternative' ? '#334155' : '#FFFFFF';
+  el.style.border =
+    variant === 'alternative'
+      ? '1px solid rgba(100,116,139,0.45)'
+      : '1.5px solid rgba(255,255,255,0.92)';
+  el.style.fontFamily = 'var(--font-sans, system-ui, sans-serif)';
+  el.style.fontSize = '11px';
+  el.style.fontWeight = '700';
+  el.style.whiteSpace = 'nowrap';
+  el.style.boxShadow =
+    variant === 'recommended'
+      ? '0 6px 14px rgba(5, 78, 68, 0.28)'
+      : '0 4px 12px rgba(15, 36, 45, 0.16)';
+  el.style.pointerEvents = 'none';
+  el.style.transition = 'opacity 420ms ease';
   return el;
 }
 
 export interface PlanningMapWorkspaceProps {
   shipment: ShipmentInput;
   freightGeoJson: FreightFeatureCollection;
-  vehicleGeoJson: VehicleFeatureCollection;
   deliveryAllowanceMinutes: number;
   routingStatus: 'idle' | 'loading' | 'ready' | 'error';
   routingResult: RoutingFetchResult | null;
   selectedOsrmRouteId: string | null;
   candidateLabel?: string;
+  highlightedOsrmRouteId?: string | null;
   recommendedStrategy: SimulatedStrategy | null;
+  inspectedStrategy?: SimulatedStrategy | null;
   layerVisibility: MapLayerVisibility;
   focusTarget: MapFocusTarget | null;
   pickingTarget: 'origin' | 'destination' | null;
   hasSimulation: boolean;
+  isAssistantVisible: boolean;
   onToggleLayer: (key: keyof MapLayerVisibility) => void;
   onSelectOsrmRouteId: (routeId: string) => void;
   onSelectFreight: (id: string | null) => void;
@@ -105,25 +160,28 @@ export interface PlanningMapWorkspaceProps {
 /**
  * Central Fleet Planning Map Workspace hosting:
  * - Single MapLibre GL JS instance with opt-in Fleet Planning basemap grading
- * - Stationary 3D Fleet AI trucks + genuine port gantry crane / depot pad
+ * - Unified Three.js 3D Custom Layer (Fleet3DLayer) displaying stationary Fleet AI trucks
+ *   at real origin & destination + genuine port gantry-crane terminal (or inland depot)
  * - Layered emerald OSRM road route + directional white chevrons + dashed slate alternatives
- * - Rounded Origin / Destination HTML markers strictly bound to real WGS84 coordinates
- * - Clean top corridor banner (NO fabricated weather) & compact vertical glass toolbar
+ * - Route-midpoint callout marker anchored directly onto the actual OSRM geometry
+ * - Smart resize + asymmetric corridor fitBounds when Fleet Assistant opens/closes
  */
 export function PlanningMapWorkspace({
   shipment,
   freightGeoJson,
-  vehicleGeoJson,
   deliveryAllowanceMinutes,
   routingStatus,
   routingResult,
   selectedOsrmRouteId,
   candidateLabel,
+  highlightedOsrmRouteId = null,
   recommendedStrategy,
+  inspectedStrategy = null,
   layerVisibility,
   focusTarget,
   pickingTarget,
   hasSimulation,
+  isAssistantVisible,
   onToggleLayer,
   onSelectOsrmRouteId,
   onSelectFreight,
@@ -139,6 +197,7 @@ export function PlanningMapWorkspace({
     mapTheme: 'light',
   });
   const [controlledTheme, setControlledTheme] = useState<MapTheme>('light');
+  const [render3dError, setRender3dError] = useState<string | null>(null);
 
   const layerVisRef = useRef(layerVisibility);
   useEffect(() => {
@@ -165,19 +224,94 @@ export function PlanningMapWorkspace({
     selectedOsrmRouteId,
   );
 
-  // Mount layered emerald OSRM road geometry + alternatives cleanly
+  // Refit map cleanly on initial load, when Assistant opens/closes, or when simulation route arrives
+  const prevAssistantRef = useRef(isAssistantVisible);
+  const initialFramedKeyRef = useRef<string | null>(null);
   useEffect(() => {
     const map = mapCtx.map;
     if (!map || !mapCtx.isLoaded) {
       return;
     }
-    return mountRouteTrackLayers(map, {
+
+    const endpointKey = originCoords && destCoords
+      ? `${originCoords[0]},${originCoords[1]}|${destCoords[0]},${destCoords[1]}`
+      : null;
+    const needsInitialFrame = Boolean(endpointKey && initialFramedKeyRef.current !== endpointKey);
+    const assistantChanged = prevAssistantRef.current !== isAssistantVisible;
+    prevAssistantRef.current = isAssistantVisible;
+
+    if (
+      !needsInitialFrame &&
+      !assistantChanged &&
+      !(hasSimulation && routingResult?.status === 'available')
+    ) {
+      return;
+    }
+
+    const bounds = computeCorridorBounds(
+      originCoords,
+      destCoords,
+      routingResult,
+      selectedOsrmRouteId,
+    );
+    if (!bounds) return;
+
+    if (needsInitialFrame) {
+      initialFramedKeyRef.current = endpointKey;
+    }
+
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    const timerId = window.setTimeout(() => {
+      map.resize();
+      map.fitBounds(
+        [
+          [bounds[0][0], bounds[0][1]],
+          [bounds[1][0], bounds[1][1]],
+        ],
+        {
+          padding: { top: 108, bottom: 78, left: 96, right: 156 },
+          pitch: INITIAL_PITCH,
+          bearing: INITIAL_BEARING,
+          maxZoom: 11.2,
+          duration: prefersReduced || needsInitialFrame ? 0 : 380,
+        },
+      );
+    }, assistantChanged ? 300 : 80);
+
+    return () => window.clearTimeout(timerId);
+  }, [
+    mapCtx.map,
+    mapCtx.isLoaded,
+    isAssistantVisible,
+    hasSimulation,
+    routingResult,
+    selectedOsrmRouteId,
+    originCoords,
+    destCoords,
+  ]);
+
+  // Mount layered emerald OSRM road geometry + alternatives cleanly BELOW the 3D assets
+  useEffect(() => {
+    const map = mapCtx.map;
+    if (!map || !mapCtx.isLoaded) {
+      return;
+    }
+    const cleanup = mountRouteTrackLayers(map, {
       routingResult,
       selectedRouteId: selectedOsrmRouteId,
-      visible: layerVisibility.routes,
+      highlightedRouteId: highlightedOsrmRouteId,
+      visible: layerVisibility.routes && hasSimulation,
       mapTheme: mapCtx.mapTheme,
       onSelectAltRoute: onSelectOsrmRouteId,
     });
+    if (map.getLayer('fp-fleet-3d-assets')) {
+      map.moveLayer('fp-fleet-3d-assets');
+    }
+    return cleanup;
   }, [
     mapCtx.map,
     mapCtx.isLoaded,
@@ -185,64 +319,58 @@ export function PlanningMapWorkspace({
     mapCtx.mapTheme,
     routingResult,
     selectedOsrmRouteId,
+    highlightedOsrmRouteId,
     layerVisibility.routes,
+    hasSimulation,
     onSelectOsrmRouteId,
   ]);
 
-  // Mount stationary 3D Fleet AI trucks + port crane/depot strictly on real coordinates
+  // Mount unified Three.js stationary 3D Fleet AI trucks + port crane/depot terminal
   useEffect(() => {
     const map = mapCtx.map;
     if (!map || !mapCtx.isLoaded) {
       return;
     }
 
-    const addedLayerIds: string[] = [];
-    const safeRemove = (id: string) => {
-      if (map.getLayer(id)) {
-        map.removeLayer(id);
-      }
-    };
-
-    const placements = buildStationaryTruckPlacements(
-      originCoords,
-      destCoords,
-      hasSimulation || Boolean(destCoords),
-    );
-
-    if (placements.length > 0) {
-      const truckLayerId = 'fp-static-trucks-3d';
-      safeRemove(truckLayerId);
-      map.addLayer(
-        createStaticTruckLayer(truckLayerId, placements, () => layerVisRef.current.vehicles),
-      );
-      addedLayerIds.push(truckLayerId);
+    setRender3dError(null);
+    const layerId = 'fp-fleet-3d-assets';
+    if (map.getLayer(layerId)) {
+      map.removeLayer(layerId);
     }
 
-    if (destCoords) {
-      const termLayerId = 'fp-dest-terminal-3d';
-      safeRemove(termLayerId);
+    // Strictly ONE stationary hero truck at the real origin + ONE destination terminal at real destination
+    const trucks = buildStationaryTruckPlacements(originCoords, destCoords);
+    const terminal = destCoords
+      ? {
+          destinationName: shipment.destination,
+          coordinates: destCoords,
+          targetWidthPx: 105,
+        }
+      : null;
+
+    if (trucks.length > 0 || terminal) {
       map.addLayer(
-        createDestinationTerminalLayer(
-          termLayerId,
-          shipment.destination,
-          destCoords,
-          () => layerVisRef.current.vehicles,
-        ),
+        createFleet3DLayer({
+          id: layerId,
+          trucks,
+          terminal,
+          isVisible: () => layerVisRef.current.vehicles,
+          onError: (msg) => {
+            setRender3dError(msg);
+          },
+        }),
       );
-      addedLayerIds.push(termLayerId);
     }
 
     map.triggerRepaint();
 
     return () => {
-      for (const id of addedLayerIds) {
-        try {
-          if (map.getStyle() && map.getLayer(id)) {
-            map.removeLayer(id);
-          }
-        } catch {
-          // Map may already be destroyed during unmount
+      try {
+        if (map.getStyle() && map.getLayer(layerId)) {
+          map.removeLayer(layerId);
         }
+      } catch {
+        // Map may already be removed during unmount
       }
     };
   }, [
@@ -252,10 +380,9 @@ export function PlanningMapWorkspace({
     originCoords,
     destCoords,
     shipment.destination,
-    hasSimulation,
   ]);
 
-  // Mount crisp Origin / Destination pill markers
+  // Mount rounded Origin / Destination pills BELOW 3D trucks + midpoint route callout labels
   useEffect(() => {
     const map = mapCtx.map;
     if (!map || !mapCtx.isLoaded) {
@@ -265,18 +392,88 @@ export function PlanningMapWorkspace({
 
     if (originCoords) {
       const el = createEndpointPillElement(shipment.origin, 'origin');
-      const m = new Marker({ element: el, anchor: 'top', offset: [0, 14] })
-        .setLngLat([originCoords[0], originCoords[1]])
-        .addTo(map);
-      markers.push(m);
+      markers.push(
+        new Marker({ element: el, anchor: 'top', offset: [0, 32] })
+          .setLngLat([originCoords[0], originCoords[1]])
+          .addTo(map),
+      );
     }
 
     if (destCoords) {
-      const el = createEndpointPillElement(shipment.destination, 'destination');
-      const m = new Marker({ element: el, anchor: 'top', offset: [0, 14] })
-        .setLngLat([destCoords[0], destCoords[1]])
-        .addTo(map);
-      markers.push(m);
+      const el = createEndpointPillElement(
+        shipment.destination,
+        'destination',
+        'Planned',
+      );
+      markers.push(
+        new Marker({ element: el, anchor: 'top', offset: [0, 34] })
+          .setLngLat([destCoords[0], destCoords[1]])
+          .addTo(map),
+      );
+    }
+
+    // Anchor route callout badge directly onto the real OSRM geometry midpoint
+    if (
+      layerVisibility.routes &&
+      hasSimulation &&
+      routingResult?.status === 'available' &&
+      routingResult.routes.length > 0
+    ) {
+      const classified = classifyAndDeduplicateRoutes(
+        routingResult.routes,
+        selectedOsrmRouteId,
+      );
+      for (const item of classified) {
+        const mid = computeRouteMidpoint(item.route.geometry);
+        if (!mid) continue;
+
+        if (item.role === 'optimized') {
+          const isPreviewingAlt =
+            Boolean(inspectedStrategy) &&
+            inspectedStrategy?.strategyId !== recommendedStrategy?.strategyId;
+          const activeStrat = isPreviewingAlt ? inspectedStrategy : recommendedStrategy;
+          const distLabel = activeStrat
+            ? `${activeStrat.distanceKm} km`
+            : `${item.route.distanceKm} km`;
+          const durLabel = activeStrat
+            ? `${activeStrat.travelDurationMinutes} min`
+            : `${item.route.durationMinutes} min`;
+          const prefix = candidateLabel
+            ? candidateLabel
+            : item.isAlsoShortest
+              ? 'Shortest & Optimized'
+              : 'Optimized';
+          const calloutText =
+            isPreviewingAlt && activeStrat
+              ? `Preview · ${activeStrat.label.split(' — ')[0]} · ${distLabel} · ${durLabel} · ${formatCurrencyInr(activeStrat.modeledExpenditureInr)}`
+              : `${prefix} · ${distLabel} · ${durLabel}`;
+          const labelEl = createRouteCalloutElement(
+            calloutText,
+            isPreviewingAlt ? 'preview' : 'recommended',
+          );
+          markers.push(
+            new Marker({ element: labelEl, anchor: 'bottom', offset: [0, -14] })
+              .setLngLat([mid[0], mid[1]])
+              .addTo(map),
+          );
+        } else {
+          const rolePrefix =
+            item.role === 'shortest'
+              ? 'Shortest'
+              : item.role === 'longer_distance'
+                ? 'Longer route'
+                : 'Alternative';
+          const altEl = createRouteCalloutElement(
+            `${rolePrefix} · ${item.route.distanceKm} km · ${item.route.durationMinutes} min`,
+            'alternative',
+          );
+          markers.push(
+            new Marker({ element: altEl, anchor: 'top', offset: [0, 12] })
+              .setLngLat([mid[0], mid[1]])
+              .addTo(map),
+          );
+        }
+      }
     }
 
     return () => {
@@ -291,6 +488,12 @@ export function PlanningMapWorkspace({
     destCoords,
     shipment.origin,
     shipment.destination,
+    layerVisibility.routes,
+    hasSimulation,
+    routingResult,
+    selectedOsrmRouteId,
+    recommendedStrategy,
+    inspectedStrategy,
   ]);
 
   const handleZoomIn = useCallback(() => {
@@ -313,6 +516,7 @@ export function PlanningMapWorkspace({
 
   return (
     <div className="relative h-full min-h-[460px] w-full overflow-hidden rounded-[22px] border border-white/85 shadow-[0_14px_38px_rgba(15,49,58,0.1)]">
+      {/* Pass EMPTY_VEHICLES so circular VehicleLayer dots never cover the 3D Fleet AI trucks */}
       <MapView
         initialCenter={DEFAULT_OVERVIEW_CENTER}
         initialZoom={DEFAULT_OVERVIEW_ZOOM}
@@ -323,7 +527,7 @@ export function PlanningMapWorkspace({
         styleTransform={applyFleetPlanningBasemapStyle}
         onMapInstanceChange={handleMapInstanceChange}
         freightGeoJson={freightGeoJson}
-        vehicleGeoJson={vehicleGeoJson}
+        vehicleGeoJson={EMPTY_VEHICLES}
         layerVisibility={layerVisibility}
         focusTarget={focusTarget}
         isPickingCoordinates={pickingTarget !== null}
@@ -345,12 +549,12 @@ export function PlanningMapWorkspace({
             : 'fleet-planning-glass-strong text-[#10242d]',
         )}
       >
-        <p className="font-display truncate text-base leading-tight font-bold sm:text-[19px]">
+        <p className="font-display truncate text-[18px] leading-tight font-bold sm:text-[20px]">
           {shipment.origin} ↔ {shipment.destination}
         </p>
         <div
           className={cn(
-            'mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-medium',
+            'mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11.5px] font-medium',
             isDark ? 'text-slate-300' : 'text-[#475569]',
           )}
         >
@@ -377,6 +581,17 @@ export function PlanningMapWorkspace({
           ) : null}
         </div>
       </div>
+
+      {/* Explicit 3D failure disclosure — never silently hides errors behind ordinary dots */}
+      {render3dError ? (
+        <div
+          role="alert"
+          className="absolute top-[86px] left-4 z-20 inline-flex max-w-[360px] items-center gap-1.5 rounded-[12px] border border-red-200 bg-red-50/95 px-3 py-1.5 text-[10.5px] font-medium text-red-700 shadow-sm"
+        >
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>3D layer error: {render3dError}</span>
+        </div>
+      ) : null}
 
       {/* Picking Coordinates Prompt */}
       {pickingTarget ? (
@@ -406,43 +621,35 @@ export function PlanningMapWorkspace({
         onSetTheme={setControlledTheme}
       />
 
-      {/* Active Route Callout Badge (only when genuine OSRM route loaded) */}
-      {hasSimulation &&
-      recommendedStrategy &&
-      routingResult?.status === 'available' ? (
-        <div className="pointer-events-none absolute bottom-12 left-1/2 z-20 -translate-x-1/2">
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-white/85 bg-[#087568] px-3.5 py-1 text-[11.5px] font-semibold text-white shadow-[0_8px_20px_rgba(6,95,85,0.3)]">
-            <span>
-              {candidateLabel ?? 'Recommended'} · {recommendedStrategy.distanceKm} km ·{' '}
-              {recommendedStrategy.travelDurationMinutes} min
-            </span>
-          </div>
-        </div>
-      ) : null}
-
       {/* Bottom Compact Glass Legend (clear of MapLibre bottom-left attribution) */}
       <div
         className={cn(
-          'pointer-events-none absolute right-4 bottom-3 z-20 flex flex-wrap items-center gap-3 rounded-full px-3.5 py-1.5 text-[10.5px] font-semibold',
+          'pointer-events-none absolute right-4 bottom-3 z-20 flex flex-wrap items-center gap-3 rounded-full px-3.5 py-1.5 text-[11px] font-semibold',
           isDark
             ? 'border border-slate-700/80 bg-slate-900/78 text-slate-100 backdrop-blur-md'
             : 'fleet-planning-glass text-[#10242d]',
         )}
       >
-        {candidateLabel === undefined || routingResult?.status === 'available' ? <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-[#008F79]" aria-hidden="true" />
-          {candidateLabel ?? 'Recommended'}
-        </span> : null}
-        {candidateLabel === undefined && <span className="inline-flex items-center gap-1.5">
-          <span
-            className="inline-block h-0.5 w-4 border-t-2 border-dashed border-[#64748B]"
-            aria-hidden="true"
-          />
-          Alternative
-        </span>}
+        {candidateLabel === undefined || routingResult?.status === 'available' ? (
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-1 w-3.5 rounded-full bg-[#078675]" aria-hidden="true" />
+            {candidateLabel ?? 'Recommended'}
+          </span>
+        ) : null}
+        {candidateLabel === undefined &&
+        routingResult?.status === 'available' &&
+        routingResult.routes.length > 1 ? (
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              className="inline-block h-0.5 w-3.5 border-t-2 border-dotted border-[#64748B]"
+              aria-hidden="true"
+            />
+            Alternative
+          </span>
+        ) : null}
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded-full bg-[#EA580C]" aria-hidden="true" />
-          Fleet 3D
+          Fleet 3D (static)
         </span>
       </div>
     </div>

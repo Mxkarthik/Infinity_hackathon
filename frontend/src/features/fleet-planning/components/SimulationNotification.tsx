@@ -35,7 +35,7 @@ export function SimulationNotification({
     <div
       role="status"
       aria-live="polite"
-      className="fleet-planning-toast fp-toast-enter fixed bottom-6 left-1/2 z-[900] flex w-[min(420px,calc(100vw-2rem))] -translate-x-1/2 items-start justify-between gap-3 px-4 py-3 text-xs text-[#10242d]"
+      className="fleet-planning-toast fp-toast-enter fixed bottom-4 left-1/2 z-[900] flex w-[min(340px,calc(100vw-2rem))] -translate-x-1/2 items-start justify-between gap-2.5 px-3.5 py-2 text-xs text-[#10242d] xl:top-[98px] xl:right-[418px] xl:bottom-auto xl:left-auto xl:w-[300px] xl:translate-x-0"
     >
       <div className="flex min-w-0 items-start gap-2.5">
         <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#059669]/15 text-[#059669]">

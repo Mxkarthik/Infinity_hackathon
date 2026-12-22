@@ -44,7 +44,7 @@ export const MOCK_FREIGHT_OPPORTUNITIES: readonly FreightOpportunity[] = [
     origin: 'Anakapalli',
     originCoordinates: { longitude: 83.0012, latitude: 17.6952 },
     destination: 'Visakhapatnam',
-    destinationCoordinates: { longitude: 83.2155, latitude: 17.6894 },
+    destinationCoordinates: { longitude: 83.3006938, latitude: 17.6939271 },
     cargoCategory: 'Industrial goods',
     weightKg: 8_000,
     quotedRevenueInr: 4_500,
