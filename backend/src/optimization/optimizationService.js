@@ -1,16 +1,20 @@
 const { createTollService } = require("../tolls/tollService");
 const financialService = require("../finance/financialService");
 const { createRoutingService } = require("../routing/routingService");
-const { randomUUID } = require("node:crypto");
+const { buildCandidates, loadFleet, FleetRecord } = require("./candidateBuilder");
+const { solveAssignment } = require("./assignmentSolver");
+const { simulation, allocation } = require("./responseMapper");
 
-// Only the preview operation requests routes. Simulations never promote previews to recommendations.
+// Simulation and allocation reuse the exact same route, toll and financial pipeline as previews.
 function createOptimizationService(dependencies = {}) {
   const finance = dependencies.financialService ?? financialService;
   const routing = dependencies.routingService ?? createRoutingService();
 
   const tolls = dependencies.tollService ?? createTollService();
 
-  async function preview(input) {
+  const now = dependencies.now ?? Date.now;
+  const fleet = dependencies.fleetEvidence?.map(r => FleetRecord.parse(r)) ?? loadFleet();
+  async function preview(input, trustedScope) {
     const { plan, evaluatedAtIso, groups, locations } = await routing.getRoutes(input);
     const batches = await Promise.all(groups.map(async ({ vehicleId, paidDutyMinutes, truckProfile, toll, routes }) => {
       const vehicle = plan.vehicleCandidates.find(v => v.vehicleId === vehicleId);
@@ -18,7 +22,7 @@ function createOptimizationService(dependencies = {}) {
       let quotationApplicability;
       if (vehicle.ownershipType === "spot") {
         try {
-          quotationApplicability = await dependencies.resolveQuotation?.({ vehicle, shipment: plan.shipment, evaluatedAtIso });
+          quotationApplicability = trustedScope ?? await dependencies.resolveQuotation?.({ vehicle, shipment: plan.shipment, evaluatedAtIso });
         } catch {
           quotationApplicability = undefined;
         }
@@ -66,36 +70,32 @@ function createOptimizationService(dependencies = {}) {
   }
 
   function evaluate(request) {
-    return {
-      simulationId: randomUUID(),
-      requestId: request.requestId,
-      schemaVersion: "1.0.0-phase04",
-      dataMode: request.dataMode,
-      status: "insufficient_data",
-      statusMessage: "The decision engine is not available. No strategies were evaluated.",
-      recommendedStrategy: null,
-      alternatives: [],
-      rejectedCandidates: [],
-      financialSummary: null,
-      constraintResults: [],
-      decisionExplanation: null,
-      assumptions: [],
-      warnings: [],
-      metadata: {
-        generatedAtIso: new Date().toISOString(),
-        // The frontend has no unevaluated mode. Never imply a live provider was used.
-        evaluationMode: "controlled_demo",
-        isSyntheticFinancialFixture: false,
-        tieBreakingRule: "not_applicable",
-        sourceLabel: "Request validation only",
-      },
-    };
+    const timestamp = () => new Date(now()).toISOString();
+    if (!fleet?.length) return simulation(request, null, timestamp());
+    return buildCandidates(request, fleet, preview, now).then(finalize => {
+      const at = now();
+      return simulation(request, finalize(at), new Date(at).toISOString());
+    });
+  }
+
+  async function allocate({ requests }) {
+    const pending = await Promise.all(requests.map(request => buildCandidates(request, fleet ?? [], preview, now)));
+    const at = now();
+    const batches = pending.map(finalize => finalize(at));
+    // Every possible batch sum must fit the public safe-integer paise contract.
+    for (const { candidates } of batches) {
+      for (const c of candidates) {
+        if (c.costPaise > Math.floor(Number.MAX_SAFE_INTEGER / batches.length)) {
+          c.status = "unresolved";
+          c.reasons.push("batch_cost_out_of_range");
+        }
+      }
+    }
+    return allocation(solveAssignment(batches, dependencies.searchLimits), batches);
   }
 
   return {
-    evaluate,
-    preview,
-    reevaluate: evaluate,
+    evaluate, preview, allocate, reevaluate: evaluate,
     evaluateVehicle: (input) => finance.evaluateVehicle(input),
   };
 }

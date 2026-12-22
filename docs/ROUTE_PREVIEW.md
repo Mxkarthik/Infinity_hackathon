@@ -1,6 +1,6 @@
 # Truck route preview for Sonu
 
-POST JSON to `/api/v1/optimization/routes/preview` (append `/optimization/routes/preview` to the application API base). This is an on-demand preview. The existing evaluate and reevaluate paths still accept PlanningRequest and return SimulationResponse with insufficient_data. Never copy a partial subtotal into a strategy total.
+POST JSON to `/api/v1/optimization/routes/preview` (append `/optimization/routes/preview` to the application API base). This is an on-demand preview. See the [optimization API](OPTIMIZATION_API.md) for evaluation, reevaluation and batch allocation with verified fleet evidence. Never copy a partial subtotal into a strategy total.
 
 ## Request
 

@@ -32,7 +32,9 @@ function createApp(deps = {}) {
     resolveQuotation: deps.resolveQuotation,
     tollService: deps.tollService,
     financialService: deps.financialService,
-    fleetAllocationService: deps.fleetAllocationService,
+    fleetEvidence: deps.fleetEvidence,
+    searchLimits: deps.searchLimits,
+    now: deps.now,
   });
   app.use("/api/v1/optimization", createOptimizationRouter(optimizationService));
 

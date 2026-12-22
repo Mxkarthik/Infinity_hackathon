@@ -1,8 +1,17 @@
 const express = require("express");
+const { z } = require("zod");
+const { MAX_SHIPMENTS, MAX_VEHICLES } = require("./assignmentSolver");
 const { PlanningRequestSchema } = require("./schemas");
 const { PreviewSchema } = require("../routing/schemas");
 const { ProviderError } = require("../routing/tomtomClient");
 const { invalidRequest, internalError } = require("../shared/errors");
+
+const Single = PlanningRequestSchema.refine(p => p.vehicleCandidates.length <= MAX_VEHICLES &&
+  new Set(p.vehicleCandidates.map(v => v.vehicleId)).size === p.vehicleCandidates.length,
+  { path: ["vehicleCandidates"], message: "Use at most ten distinct vehicles per shipment." });
+const Batch = z.strictObject({ requests: z.array(Single).min(1).max(MAX_SHIPMENTS) })
+  .refine(({ requests }) => new Set(requests.map(r => r.shipment.shipmentId)).size === requests.length,
+    "Duplicate shipment ID");
 
 function createOptimizationRouter(service) {
   const router = express.Router();
@@ -14,9 +23,10 @@ function createOptimizationRouter(service) {
     return res.json(await service.preview(result.data));
   });
 
-  for (const operation of ["evaluate", "reevaluate"]) {
+  for (const operation of ["evaluate", "reevaluate", "allocate"]) {
     router.post("/" + operation, async (req, res) => {
-      const result = PlanningRequestSchema.safeParse(req.body);
+      res.set("Cache-Control", "no-store");
+      const result = (operation === "allocate" ? Batch : Single).safeParse(req.body);
       if (!result.success) return invalidRequest(res, result.error.issues);
       return res.json(await service[operation](result.data));
     });
