@@ -25,6 +25,7 @@ import type {
   SimulatedStrategy,
 } from '@/types/optimization.types';
 import { cn, formatCurrencyInr } from '@/utils';
+import { computeEcoImpactMetrics } from '../ecoImpact';
 import {
   buildStationaryTruckPlacements,
   computeCorridorBounds,
@@ -37,6 +38,7 @@ import {
   classifyAndDeduplicateRoutes,
   mountRouteTrackLayers,
 } from '../visualization/RouteTrackLayers';
+import { EcoImpactPopup } from './EcoImpactPopup';
 import { PlanningMapToolbar } from './PlanningMapToolbar';
 
 const INITIAL_PITCH = 34;
@@ -136,6 +138,8 @@ export interface PlanningMapWorkspaceProps {
   shipment: ShipmentInput;
   freightGeoJson: FreightFeatureCollection;
   deliveryAllowanceMinutes: number;
+  dieselPriceInrPerLitre?: number | null;
+  mileageKmPerLitre?: number | null;
   routingStatus: 'idle' | 'loading' | 'ready' | 'error';
   routingResult: RoutingFetchResult | null;
   selectedOsrmRouteId: string | null;
@@ -170,6 +174,8 @@ export function PlanningMapWorkspace({
   shipment,
   freightGeoJson,
   deliveryAllowanceMinutes,
+  dieselPriceInrPerLitre = null,
+  mileageKmPerLitre = null,
   routingStatus,
   routingResult,
   selectedOsrmRouteId,
@@ -198,6 +204,63 @@ export function PlanningMapWorkspace({
   });
   const [controlledTheme, setControlledTheme] = useState<MapTheme>('light');
   const [render3dError, setRender3dError] = useState<string | null>(null);
+  const [ecoPopupOpen, setEcoPopupOpen] = useState(false);
+  const [ecoAnchorPoint, setEcoAnchorPoint] = useState<{ x: number; y: number } | null>(
+    null,
+  );
+  const [containerSize, setContainerSize] = useState<{ width: number; height: number }>({
+    width: 0,
+    height: 0,
+  });
+  const workspaceRef = useRef<HTMLDivElement | null>(null);
+
+  const ecoMetrics = useMemo(
+    () =>
+      hasSimulation
+        ? computeEcoImpactMetrics({
+            recommendedStrategy:
+              inspectedStrategy && inspectedStrategy.strategyId !== recommendedStrategy?.strategyId
+                ? inspectedStrategy
+                : recommendedStrategy,
+            routingResult,
+            selectedOsrmRouteId,
+            dieselPriceInrPerLitre,
+            mileageKmPerLitre,
+            confirmedCargoKg: shipment.confirmedCargoKg,
+          })
+        : null,
+    [
+      hasSimulation,
+      inspectedStrategy,
+      recommendedStrategy,
+      routingResult,
+      selectedOsrmRouteId,
+      dieselPriceInrPerLitre,
+      mileageKmPerLitre,
+      shipment.confirmedCargoKg,
+    ],
+  );
+
+  // Close eco popup if simulation resets
+  useEffect(() => {
+    if (!hasSimulation) {
+      setEcoPopupOpen(false);
+    }
+  }, [hasSimulation]);
+
+  // Measure workspace container for responsive popup edge-clamping
+  useEffect(() => {
+    const el = workspaceRef.current;
+    if (!el) return;
+    const update = () => {
+      setContainerSize({ width: el.clientWidth, height: el.clientHeight });
+    };
+    update();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   const layerVisRef = useRef(layerVisibility);
   useEffect(() => {
@@ -451,8 +514,41 @@ export function PlanningMapWorkspace({
             calloutText,
             isPreviewingAlt ? 'preview' : 'recommended',
           );
+
+          // Wrap recommended route pill + interactive photorealistic natural leaf side-by-side
+          const wrapper = document.createElement('div');
+          wrapper.style.display = 'inline-flex';
+          wrapper.style.alignItems = 'center';
+          wrapper.style.gap = '7px';
+          wrapper.style.pointerEvents = 'none';
+          wrapper.appendChild(labelEl);
+
+          if (ecoMetrics) {
+            const leafBtn = document.createElement('button');
+            leafBtn.type = 'button';
+            leafBtn.className = 'fp-eco-leaf-btn fp-eco-leaf-breathe';
+            leafBtn.style.pointerEvents = 'auto';
+            leafBtn.setAttribute('aria-label', 'View Eco Impact Intelligence');
+            leafBtn.setAttribute('title', 'Route Sustainability & Eco Impact');
+            const leafImg = document.createElement('img');
+            leafImg.src = '/assets/eco/natural-leaf.webp';
+            leafImg.alt = '';
+            leafImg.style.width = '24px';
+            leafImg.style.height = '24px';
+            leafImg.style.objectFit = 'contain';
+            leafImg.style.pointerEvents = 'none';
+            leafBtn.appendChild(leafImg);
+            leafBtn.addEventListener('click', (ev) => {
+              ev.stopPropagation();
+              const projected = map.project([mid[0], mid[1]]);
+              setEcoAnchorPoint({ x: projected.x, y: projected.y });
+              setEcoPopupOpen((prev) => !prev);
+            });
+            wrapper.appendChild(leafBtn);
+          }
+
           markers.push(
-            new Marker({ element: labelEl, anchor: 'bottom', offset: [0, -14] })
+            new Marker({ element: wrapper, anchor: 'bottom', offset: [0, -14] })
               .setLngLat([mid[0], mid[1]])
               .addTo(map),
           );
@@ -494,6 +590,7 @@ export function PlanningMapWorkspace({
     selectedOsrmRouteId,
     recommendedStrategy,
     inspectedStrategy,
+    ecoMetrics,
   ]);
 
   const handleZoomIn = useCallback(() => {
@@ -515,7 +612,10 @@ export function PlanningMapWorkspace({
   const isDark = mapCtx.mapTheme === 'dark';
 
   return (
-    <div className="relative h-full min-h-[460px] w-full overflow-hidden rounded-[22px] border border-white/85 shadow-[0_14px_38px_rgba(15,49,58,0.1)]">
+    <div
+      ref={workspaceRef}
+      className="relative h-full min-h-[460px] w-full overflow-hidden rounded-[22px] border border-white/85 shadow-[0_14px_38px_rgba(15,49,58,0.1)]"
+    >
       {/* Pass EMPTY_VEHICLES so circular VehicleLayer dots never cover the 3D Fleet AI trucks */}
       <MapView
         initialCenter={DEFAULT_OVERVIEW_CENTER}
@@ -620,6 +720,16 @@ export function PlanningMapWorkspace({
         onToggleLayer={onToggleLayer}
         onSetTheme={setControlledTheme}
       />
+
+      {/* Interactive Eco Impact Intelligence Glass Popup */}
+      {ecoPopupOpen && ecoMetrics ? (
+        <EcoImpactPopup
+          metrics={ecoMetrics}
+          anchorPoint={ecoAnchorPoint}
+          containerSize={containerSize}
+          onClose={() => setEcoPopupOpen(false)}
+        />
+      ) : null}
 
       {/* Bottom Compact Glass Legend (clear of MapLibre bottom-left attribution) */}
       <div
