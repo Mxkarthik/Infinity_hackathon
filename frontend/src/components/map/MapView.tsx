@@ -76,6 +76,7 @@ export function MapView({
   regions,
   selectedRegion,
   onSelectFreight,
+  onSelectDemandRegion,
   onSelectVehicle,
   onMapClickCoordinates,
   isPickingCoordinates = false,
@@ -91,6 +92,7 @@ export function MapView({
   rightOverlayOffsetPx = 12,
   rightDockOffsetPx = 16,
   freightMarkerVariant = 'badge',
+  demandVariant = 'overview',
   searchableRegions = false,
   className,
 }: MapViewProps) {
@@ -321,7 +323,10 @@ export function MapView({
         styleVersion={styleVersion}
         mapTheme={activeTheme}
         data={demandGeoJson}
+        selectedRegion={selectedRegion}
+        demandVariant={demandVariant}
         visible={layerVisibility.demand}
+        onSelectDemandRegion={onSelectDemandRegion}
       />
       <RouteLayer
         map={map}
