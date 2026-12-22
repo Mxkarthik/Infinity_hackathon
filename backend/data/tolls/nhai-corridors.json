@@ -1,0 +1,156 @@
+{
+  "sourceUrl": "https://rajmargyatra.nhai.gov.in/ataglance",
+  "verifiedAtIso": "2026-12-22T16:38:56Z",
+  "revisionDue": "2027-03-31",
+  "columns": [
+    "Bus/Truck",
+    "Upto 3 Axle Vehicle",
+    "4 to 6 Axle",
+    "7 or more Axle"
+  ],
+  "cards": [
+    {
+      "code": "352028",
+      "name": "Aganampudi",
+      "from": "2026-07-18",
+      "rates": [
+        235,
+        255,
+        365,
+        445
+      ]
+    },
+    {
+      "code": "069001",
+      "name": "Vempadu",
+      "from": "2026-04-01",
+      "rates": [
+        495,
+        540,
+        780,
+        950
+      ]
+    },
+    {
+      "code": "015001",
+      "name": "Panthangi",
+      "from": "2026-07-24",
+      "rates": [
+        270,
+        295,
+        425,
+        520
+      ]
+    },
+    {
+      "code": "015003",
+      "name": "Chillakallu",
+      "from": "2026-07-24",
+      "rates": [
+        355,
+        390,
+        560,
+        680
+      ]
+    },
+    {
+      "code": "015002",
+      "name": "Korlaphadu",
+      "from": "2026-07-24",
+      "rates": [
+        420,
+        460,
+        660,
+        805
+      ]
+    },
+    {
+      "code": "352027",
+      "name": "Kalaparru",
+      "from": "2026-07-18",
+      "rates": [
+        335,
+        365,
+        530,
+        640
+      ]
+    },
+    {
+      "code": "239300",
+      "name": "Unguturu",
+      "from": "2026-04-01",
+      "rates": [
+        405,
+        440,
+        630,
+        770
+      ]
+    },
+    {
+      "code": "070001",
+      "name": "Krishnavaram",
+      "from": "2026-04-01",
+      "rates": [
+        385,
+        420,
+        600,
+        730
+      ]
+    },
+    {
+      "code": "352048",
+      "name": "Gollaprolu",
+      "from": "2026-12-01",
+      "rates": [
+        285,
+        310,
+        445,
+        540
+      ]
+    },
+    {
+      "code": "536392",
+      "name": "Painampalli Khalu",
+      "from": "2026-07-23",
+      "rates": [
+        240,
+        265,
+        380,
+        460
+      ]
+    },
+    {
+      "code": "536457",
+      "name": "Alagapada Toll Plaza",
+      "from": "2026-07-23",
+      "rates": [
+        195,
+        210,
+        305,
+        370
+      ]
+    },
+    {
+      "code": "352058",
+      "name": "Jawahar Nagar",
+      "from": "2026-04-01",
+      "rates": [
+        140,
+        155,
+        225,
+        270
+      ]
+    },
+    {
+      "code": "045001",
+      "name": "Gudur (Hyd-Yadgiri)",
+      "from": "2026-04-01",
+      "rates": [
+        385,
+        585,
+        585,
+        760
+      ]
+    }
+  ]
+}

@@ -12,7 +12,7 @@ function normalizeRoutes(response, profile, nowMs) {
   const missing = required.filter(key => profile[key] === undefined);
   const routes = new Map();
   for (const { legs, summary, sections } of parsed.data.routes) {
-    const { routeId, routeGeometry: geometry } = routeGeometry(legs);
+    const { routeId, routeGeometry: geometry, tollSections } = routeGeometry(legs, sections);
     if (routes.has(routeId)) continue;
     const departure = Date.parse(summary.departureTime);
     const arrival = Date.parse(summary.arrivalTime);
@@ -32,7 +32,7 @@ function normalizeRoutes(response, profile, nowMs) {
     if (sections.some(s => s.sectionType === "PEDESTRIAN")) warnings.push("PEDESTRIAN_SECTION");
     if (sections.some(s => s.sectionType === "LOW_EMISSION_ZONE")) warnings.push("LOW_EMISSION_ZONE");
     routes.set(routeId, {
-      routeId, routeGeometry: geometry,
+      routeId, routeGeometry: geometry, tollSections,
       distanceKm: summary.lengthInMeters / 1000,
       travelDurationMinutes: summary.travelTimeInSeconds / 60,
       trafficDelayMinutes: delay == null ? null : delay / 60,

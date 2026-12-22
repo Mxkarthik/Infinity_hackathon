@@ -1,3 +1,4 @@
+const { createTollService } = require("../tolls/tollService");
 const financialService = require("../finance/financialService");
 const { createRoutingService } = require("../routing/routingService");
 const { randomUUID } = require("node:crypto");
@@ -7,41 +8,63 @@ function createOptimizationService(dependencies = {}) {
   const finance = dependencies.financialService ?? financialService;
   const routing = dependencies.routingService ?? createRoutingService();
 
+  const tolls = dependencies.tollService ?? createTollService();
+
   async function preview(input) {
     const { plan, evaluatedAtIso, groups, locations } = await routing.getRoutes(input);
-    const candidates = [];
-    for (const { vehicleId, paidDutyMinutes, routes } of groups) {
+    const batches = await Promise.all(groups.map(async ({ vehicleId, paidDutyMinutes, truckProfile, toll, routes }) => {
       const vehicle = plan.vehicleCandidates.find(v => v.vehicleId === vehicleId);
-      // Scope must come from an authoritative source, never from the preview body.
-      const quotationApplicability = vehicle.ownershipType === "spot"
-        ? await dependencies.resolveQuotation?.({ vehicle, shipment: plan.shipment, evaluatedAtIso })
-        : undefined;
-      for (const route of routes) {
-        let financialEvaluation = null;
-        let financialIssue = null;
-        if (route.routeWarnings.some(w => ["NON_TRUCK_SECTION", "PEDESTRIAN_SECTION"].includes(w))) {
-          financialIssue = "UNSUPPORTED_TRUCK_SECTION";
-        } else if (route.trafficDataStatus === "stale") {
-          financialIssue = "STALE_TRAFFIC";
-        } else if (vehicle.ownershipType === "spot" && !quotationApplicability) {
-          financialIssue = "UNVERIFIED_QUOTATION";
-        } else {
-          try {
-            financialEvaluation = finance.evaluateVehicle({
-              request: plan, vehicleId, route, evaluatedAtIso, paidDutyMinutes, quotationApplicability,
-            });
-          } catch {
-            financialIssue = "FINANCIAL_EVALUATION_FAILED";
-          }
+      // Resolve authoritative quote scope independently of client-supplied toll evidence.
+      let quotationApplicability;
+      if (vehicle.ownershipType === "spot") {
+        try {
+          quotationApplicability = await dependencies.resolveQuotation?.({ vehicle, shipment: plan.shipment, evaluatedAtIso });
+        } catch {
+          quotationApplicability = undefined;
         }
-        candidates.push({
-          vehicleId, ...route, financialEvaluation, financialIssue,
-          financialCompleteness: financialEvaluation?.financialCompleteness ?? "unavailable",
-        });
       }
-    }
-    return { requestId: plan.requestId, evaluatedAtIso, locations, candidates };
+      return Promise.all(routes.map(async route => {
+        const unsupported = route.routeWarnings.some(w => ["NON_TRUCK_SECTION", "PEDESTRIAN_SECTION"].includes(w));
+        const skipReason = unsupported ? "UNSUPPORTED_TRUCK_SECTION"
+          : route.trafficDataStatus === "stale" ? "STALE_TRAFFIC" : null;
+        let result;
+        try {
+          result = await tolls.evaluate({ route, profile: truckProfile, toll, skipReason });
+          if (result.routeId !== route.routeId) throw new Error("Toll route mismatch");
+        } catch {
+          result = { ...route.tollResult, complete: false, warnings: ["TOLL_EVALUATION_FAILED"],
+            vehicleClass: toll?.vehicleClass ?? null, paymentMethod: toll?.paymentMethod ?? null,
+            plazas: [], latencyMs: null };
+        }
+        const candidate = { vehicleId, ...route, tollResult: result };
+        return { candidate, paidDutyMinutes, quotationApplicability, financialIssue: skipReason ??
+          (vehicle.ownershipType === "spot" && !quotationApplicability ? "UNVERIFIED_QUOTATION" : null) };
+      }));
+    }));
+    const pending = batches.flat();
+    // Toll retrieval can finish later than the initial routing snapshot.
+    const evaluationTime = new Date(Math.max(Date.parse(evaluatedAtIso),
+      ...pending.map(p => Date.parse(p.candidate.tollResult.retrievedAtIso)))).toISOString();
+    const candidates = pending.map(({ candidate, paidDutyMinutes, quotationApplicability, financialIssue }) => {
+      let financialEvaluation = null;
+      if (!financialIssue) {
+        const { routeId, source, retrievedAtIso, currency, status, totalTollInr } = candidate.tollResult;
+        const tollResult = { routeId, source, retrievedAtIso, currency, status, totalTollInr };
+        try {
+          financialEvaluation = finance.evaluateVehicle({
+            request: plan, vehicleId: candidate.vehicleId, route: { ...candidate, tollResult },
+            evaluatedAtIso: evaluationTime, paidDutyMinutes, quotationApplicability,
+          });
+        } catch {
+          financialIssue = "FINANCIAL_EVALUATION_FAILED";
+        }
+      }
+      return { ...candidate, financialEvaluation, financialIssue,
+        financialCompleteness: financialEvaluation?.financialCompleteness ?? "unavailable" };
+    });
+    return { requestId: plan.requestId, evaluatedAtIso: evaluationTime, locations, candidates };
   }
+
   function evaluate(request) {
     return {
       simulationId: randomUUID(),

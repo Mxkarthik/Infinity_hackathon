@@ -1,5 +1,6 @@
 const { z } = require("zod");
 const { PlanningRequestSchema } = require("../optimization/schemas");
+const { TollOptions } = require("../tolls/schemas");
 
 const point = z.object({ latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180) });
 const time = z.iso.datetime({ offset: true });
@@ -27,6 +28,7 @@ const PreviewSchema = z.strictObject({
   vehicles: z.array(z.strictObject({
     vehicleId: z.string().trim().min(1),
     truckProfile: truckProfile.default({}),
+    toll: TollOptions.optional(),
     paidDutyMinutes: z.number().nonnegative().nullable().default(null),
   })).min(1).max(20),
 }).superRefine(({ request, vehicles }, ctx) => {
@@ -49,7 +51,10 @@ const ProviderSchema = z.object({
       departureTime: time, arrivalTime: time,
     }),
     legs: z.array(z.object({ points: z.array(point).min(2) })).min(1),
-    sections: z.array(z.object({ sectionType: z.string(), travelMode: z.string().optional() })).default([]),
+    sections: z.array(z.object({
+      sectionType: z.string(), travelMode: z.string().optional(),
+      startPointIndex: z.int().nonnegative().optional(), endPointIndex: z.int().nonnegative().optional(),
+    })).default([]),
   })).max(3),
 });
 const GeocodeSchema = z.object({

@@ -71,6 +71,8 @@ function createTomTomClient({
     });
     query.append("sectionType", "lowEmissionZone");
     query.append("sectionType", "pedestrian");
+    query.append("sectionType", "toll");
+    query.append("sectionType", "tollVignette");
     if (!allowTollRoads) query.set("avoid", "tollRoads");
     const attributes = {
       vehicleHeight: profile.heightMetres, vehicleWidth: profile.widthMetres,
