@@ -74,13 +74,13 @@ export function VoiceProposalCard({
 
   return (
     <div
-      className="rounded-[12px] border border-[var(--border-default)] bg-white p-4 shadow-[var(--shadow-card)]"
+      className="glass-decision rounded-[14px] border border-[var(--border-default)] p-4"
       role="region"
       aria-label="Proposed planning update"
     >
       <div className="flex items-start justify-between gap-2">
         <div>
-          <h4 className="text-sm font-semibold text-[var(--text-primary)]">
+          <h4 className="font-display text-sm font-bold text-[var(--text-primary)]">
             Proposed planning update
           </h4>
           <p className="mt-0.5 text-[10px] text-[var(--text-muted)]">
@@ -107,7 +107,7 @@ export function VoiceProposalCard({
           <div className="mt-2 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
             <div>
               <p className="text-[10px] text-[var(--text-muted)]">Previous</p>
-              <p className="text-lg font-semibold tracking-tight text-[var(--text-secondary)]">
+              <p className="font-display text-lg font-bold text-[var(--text-secondary)]">
                 {formatComparisonValue(change.previousValue, change.unit)}
               </p>
             </div>
@@ -119,7 +119,7 @@ export function VoiceProposalCard({
 
             <div className="text-right">
               <p className="text-[10px] text-[var(--text-muted)]">Proposed</p>
-              <p className="text-lg font-semibold tracking-tight text-[#087F7C]">
+              <p className="font-display text-lg font-bold text-[#006452]">
                 {formatComparisonValue(change.proposedValue, change.unit)}
               </p>
             </div>
@@ -175,7 +175,7 @@ export function VoiceProposalCard({
             size="md"
             disabled={isBusy || isBlocked}
             onClick={() => onConfirm(proposal)}
-            className="w-full bg-[#087F7C] hover:bg-[#066866]"
+            className="w-full bg-[#006452] hover:bg-[#004e40]"
           >
             <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
             Confirm &amp; Recalculate
@@ -212,4 +212,16 @@ export function VoiceProposalCard({
       )}
     </div>
   );
+}
+
+export function ServerProposalCard({summary,busy,decide}:{
+  summary:string; busy:boolean; decide:(decision:'confirm'|'cancel')=>void;
+}) {
+  return <div className="space-y-2 rounded-xl border border-teal-200 bg-white p-3">
+    <strong>{summary}</strong>
+    <div className="flex flex-wrap gap-2">
+      <Button size="sm" variant="outline" disabled={busy} onClick={()=>decide('cancel')}>Reject</Button>
+      <Button size="sm" disabled={busy} onClick={()=>decide('confirm')}>Confirm &amp; Recalculate</Button>
+    </div>
+  </div>;
 }

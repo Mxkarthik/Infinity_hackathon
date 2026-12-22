@@ -624,6 +624,7 @@ export function useVoiceSession() {
       inFlightRef.current = true;
       lastAudioRef.current = null;
       lastTextRef.current = cleaned;
+      if (useVoiceStore.getState().status === 'connecting') useVoiceStore.getState().transitionStatus('ready');
 
       const generation = useVoiceStore.getState().sessionGeneration;
       const controller = new AbortController();
@@ -857,10 +858,29 @@ export function useVoiceSession() {
     useVoiceStore.getState().closeDrawer();
   }, [recorder]);
 
-  // Passive initial health probe on global mount (no chargeable calls)
+  // Passive initial health probe on mount (no chargeable calls)
   useEffect(() => {
     void checkHealth();
   }, [checkHealth]);
+
+  // Keep latest cleanup callbacks in refs so unmount stops mic, playback & in-flight requests cleanly
+  const cancelRecordingRef = useRef(recorder.cancelRecording);
+  const stopPlaybackRef = useRef(playback.stop);
+  const abortRef = useRef(abortActiveRequests);
+  useEffect(() => {
+    cancelRecordingRef.current = recorder.cancelRecording;
+    stopPlaybackRef.current = playback.stop;
+    abortRef.current = abortActiveRequests;
+  }, [recorder.cancelRecording, playback.stop, abortActiveRequests]);
+
+  useEffect(() => {
+    return () => {
+      cancelRecordingRef.current();
+      stopPlaybackRef.current();
+      abortRef.current();
+      useVoiceStore.getState().suspendForRouteChange();
+    };
+  }, []);
 
   // Re-check health when drawer opens if offline/unknown
   useEffect(() => {

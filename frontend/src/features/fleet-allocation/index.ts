@@ -1,3 +1,20 @@
+export {
+  AllocationStrategySelector,
+  type AllocationCardMode,
+  type AllocationStrategySelectorProps,
+} from './components/AllocationStrategySelector';
+export {
+  FleetAvailabilityOverview,
+  type FleetAvailabilityOverviewProps,
+} from './components/FleetAvailabilityOverview';
+export {
+  HybridAllocationWorkspace,
+  type HybridAllocationWorkspaceProps,
+} from './components/HybridAllocationWorkspace';
+export {
+  VehicleCandidateWorkspace,
+  type VehicleCandidateWorkspaceProps,
+} from './components/VehicleCandidateWorkspace';
 export { FleetAllocationPlaceholder } from './FleetAllocationPlaceholder';
 export { FleetPlanningForm, type FleetPlanningFormProps } from './components/FleetPlanningForm';
 export { PlanningKpiStrip, type PlanningKpiStripProps } from './components/PlanningKpiStrip';

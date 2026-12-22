@@ -27,13 +27,33 @@ export const navigationItems: readonly NavItemConfig[] = [
   },
   {
     id: 'decision-history',
-    label: 'Decision History',
+    label: 'Fleet Dispatch',
     path: '/decision-history',
-    pageTitle: 'Decision history',
+    pageTitle: 'Fleet dispatch & history',
     pageSubtitle: 'Audit trail comparing previous and revised transportation strategies',
     iconName: 'history',
   },
 ] as const;
+
+export function isNavItemActive(
+  itemId: NavItemConfig['id'],
+  pathname: string,
+): boolean {
+  const clean = pathname.split('?')[0]?.split('#')[0] ?? pathname;
+  if (itemId === 'overview') {
+    return clean === '/dashboard' || clean === '/dashboard/';
+  }
+  if (itemId === 'fleet-planning') {
+    return (
+      clean === '/fleet-planning' ||
+      clean === '/fleet-planning/' ||
+      clean === '/simulation' ||
+      clean === '/return-journey'
+    );
+  }
+  const matched = navigationItems.find((item) => item.id === itemId);
+  return matched ? clean === matched.path : false;
+}
 
 export function findNavItemByPath(pathname: string): NavItemConfig {
   if (pathname === '/simulation') {

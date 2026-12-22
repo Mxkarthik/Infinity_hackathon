@@ -1,4 +1,8 @@
-export { useAppStore, type AppShellState } from './useAppStore';
+export {
+  isFleetPlanningPath,
+  useAppStore,
+  type AppShellState,
+} from './useAppStore';
 export {
   hasActiveFilters,
   INITIAL_FREIGHT_FILTERS,

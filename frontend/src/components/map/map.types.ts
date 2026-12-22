@@ -1,11 +1,16 @@
+import type { Map as MapLibreMap } from 'maplibre-gl';
 import type { FeatureCollection, LineString, MultiLineString, Point } from 'geojson';
+import type {
+  MarketPricingEstimate,
+  VehicleClassId,
+} from '@/services/api/pricing.api';
 import type { CorridorHub, FreightAvailabilityStatus } from '@/types';
 import type { MapAppearance } from './theme/mapTheme.tokens';
 
 /** GeoJSON coordinate order: [longitude, latitude] */
 export type LngLatTuple = readonly [longitude: number, latitude: number];
 
-export type MapRegionId = 'all' | CorridorHub;
+export type MapRegionId = 'all' | CorridorHub | (string & {});
 
 export type MapTheme = MapAppearance;
 
@@ -35,6 +40,7 @@ export interface RegionDefinition {
   readonly center: LngLatTuple;
   readonly zoom: number;
   readonly stateLabel?: string;
+  readonly groupLabel?: string;
 }
 
 export interface FreightFeatureProperties {
@@ -81,6 +87,18 @@ export interface RouteFeatureProperties {
   source?: string;
 }
 
+export interface MarketPricingPopupState {
+  status: 'idle' | 'loading' | 'ready' | 'unavailable';
+  estimate: MarketPricingEstimate | null;
+  errorMessage?: string | null;
+  selectedDestination: string;
+  selectedVehicleClassId: VehicleClassId;
+  availableDestinations: readonly string[];
+  onChangeDestination?: (destination: string) => void;
+  onChangeVehicleClass?: (vehicleClassId: VehicleClassId) => void;
+  onRetry?: () => void;
+}
+
 export interface SelectedFreightPopupDetails {
   id: string;
   origin: string;
@@ -93,6 +111,7 @@ export interface SelectedFreightPopupDetails {
   dataSourceLabel?: string;
   verificationStatus?: string;
   isSynthetic: boolean;
+  marketPricing?: MarketPricingPopupState | null;
 }
 
 export interface RouteSummaryOverlayData {
@@ -147,13 +166,24 @@ export interface MapErrorInfo {
   recoverable: boolean;
 }
 
+export interface MapInstanceContext {
+  map: MapLibreMap | null;
+  isLoaded: boolean;
+  styleVersion: number;
+  mapTheme: MapTheme;
+}
+
 export interface MapViewProps {
   initialCenter: LngLatTuple;
   initialZoom: number;
+  initialPitch?: number;
+  initialBearing?: number;
   styleUrl?: string;
   darkStyleUrl?: string;
   mapTheme?: MapTheme;
   onMapThemeChange?: (theme: MapTheme) => void;
+  styleTransform?: (map: MapLibreMap, theme: MapTheme) => void;
+  onMapInstanceChange?: (context: MapInstanceContext) => void;
   freightGeoJson: FreightFeatureCollection;
   demandGeoJson?: DemandFeatureCollection;
   vehicleGeoJson?: VehicleFeatureCollection;
@@ -178,5 +208,23 @@ export interface MapViewProps {
   onMapError?: (error: MapErrorInfo) => void;
   showControls?: boolean;
   showLegend?: boolean;
+  showHoverTooltip?: boolean;
+  /** Opt-in miniature 3D truck markers inside translucent circles (Overview page) */
+  freightMarkerVariant?: 'badge' | 'truck3d';
+  /** Opt-in searchable grouped region selector inside MapControlDock (Overview page) */
+  searchableRegions?: boolean;
+  /** Reposition appearance/navigation stack to upper-left when a right floating panel is present */
+  controlsSide?: 'split' | 'left';
+  /** Measured camera padding offset applied only on viewport fly/fit commands */
+  cameraPadding?: {
+    top?: number;
+    right?: number;
+    bottom?: number;
+    left?: number;
+  };
+  /** Horizontal offset (px) keeping popups and route summary clear of an expanded right floating panel */
+  rightOverlayOffsetPx?: number;
+  /** Horizontal offset (px) shifting the bottom-right MapControlDock left of an expanded Freight Explorer */
+  rightDockOffsetPx?: number;
   className?: string;
 }

@@ -16,7 +16,7 @@ import {
   FREIGHT_STATUS_LABELS,
 } from './map.config';
 import type { MapViewProps } from './map.types';
-import { MapControls } from './MapControls';
+import { MapControlDock } from './MapControlDock';
 import { MapErrorState } from './MapErrorState';
 import { MapLegend } from './MapLegend';
 import { MapLoadingState } from './MapLoadingState';
@@ -54,10 +54,14 @@ function prefersReducedMotion(): boolean {
 export function MapView({
   initialCenter,
   initialZoom,
+  initialPitch = 0,
+  initialBearing = 0,
   styleUrl = DEFAULT_MAP_STYLE_URL,
   darkStyleUrl = DEFAULT_MAP_DARK_STYLE_URL,
   mapTheme: controlledTheme,
   onMapThemeChange,
+  styleTransform,
+  onMapInstanceChange,
   freightGeoJson,
   demandGeoJson = EMPTY_DEMAND,
   vehicleGeoJson = EMPTY_VEHICLES,
@@ -82,6 +86,12 @@ export function MapView({
   onMapError,
   showControls = true,
   showLegend = true,
+  showHoverTooltip = true,
+  cameraPadding,
+  rightOverlayOffsetPx = 12,
+  rightDockOffsetPx = 16,
+  freightMarkerVariant = 'badge',
+  searchableRegions = false,
   className,
 }: MapViewProps) {
   const wrapperRef = useRef<HTMLDivElement | null>(null);
@@ -114,13 +124,25 @@ export function MapView({
     containerRef,
     initialCenter,
     initialZoom,
+    initialPitch,
+    initialBearing,
     styleUrl: resolvedStyleUrl,
     mapTheme: activeTheme,
     retryKey,
+    styleTransform,
     onMapReady,
     onMapError,
     onStyleSwitchRollback: setAppearance,
   });
+
+  useEffect(() => {
+    onMapInstanceChange?.({
+      map,
+      isLoaded,
+      styleVersion,
+      mapTheme: activeTheme,
+    });
+  }, [map, isLoaded, styleVersion, activeTheme, onMapInstanceChange]);
 
   useEffect(() => {
     if (!map || !isLoaded) {
@@ -172,19 +194,37 @@ export function MapView({
     return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
   }, [map]);
 
+  // Keep latest camera padding in a ref so toggling a floating panel does not refit unexpectedly
+  const cameraPaddingRef = useRef(cameraPadding);
+  useEffect(() => {
+    cameraPaddingRef.current = cameraPadding;
+  }, [cameraPadding]);
+
   useEffect(() => {
     if (!map || !isLoaded || !focusTarget) {
       return;
     }
 
     const duration = prefersReducedMotion() ? 0 : 700;
+    const activePad = cameraPaddingRef.current;
 
     if (focusTarget.kind === 'point') {
       const [lng, lat] = focusTarget.center;
       if (!isValidLngLat(lng, lat)) {
         return;
       }
-      map.flyTo({ center: [lng, lat], zoom: focusTarget.zoom, duration, essential: true });
+      map.flyTo({
+        center: [lng, lat],
+        zoom: focusTarget.zoom,
+        padding: {
+          top: activePad?.top ?? 0,
+          right: activePad?.right ?? 0,
+          bottom: activePad?.bottom ?? 0,
+          left: activePad?.left ?? 0,
+        },
+        duration,
+        essential: true,
+      });
       return;
     }
 
@@ -193,13 +233,19 @@ export function MapView({
       return;
     }
 
+    const basePad = focusTarget.padding ?? 64;
     map.fitBounds(
       [
         [minLng, minLat],
         [maxLng, maxLat],
       ],
       {
-        padding: focusTarget.padding ?? { top: 68, right: 64, bottom: 72, left: 48 },
+        padding: {
+          top: activePad?.top ?? basePad,
+          right: Math.max(basePad, activePad?.right ?? 0),
+          bottom: activePad?.bottom ?? basePad + 12,
+          left: Math.max(basePad, activePad?.left ?? 0),
+        },
         maxZoom: focusTarget.maxZoom ?? 12.2,
         duration,
       },
@@ -255,11 +301,11 @@ export function MapView({
     <div
       ref={wrapperRef}
       className={cn(
-        'relative h-full min-h-[420px] w-full overflow-hidden rounded-[var(--radius-xl)] border',
+        'relative h-full min-h-[420px] w-full overflow-hidden rounded-[var(--radius-xl)] border shadow-[var(--shadow-card)]',
         activeTheme === 'dark'
-          ? 'border-slate-700 bg-[#111C2B]'
+          ? 'border-slate-700/80 bg-[#111C2B]'
           : 'border-[var(--border-default)] bg-[#F1F4F2]',
-        isFullscreen && 'rounded-none border-0',
+        isFullscreen && 'rounded-none border-0 shadow-none',
         className,
       )}
     >
@@ -303,17 +349,20 @@ export function MapView({
         selectedFreightId={selectedFreightId}
         selectedDestinationData={selectedDestinationGeoJson}
         visible={layerVisibility.freight}
+        markerVariant={freightMarkerVariant}
         onSelectFreight={onSelectFreight}
         onHoverFreight={setHoverInfo}
       />
 
       {showControls ? (
-        <MapControls
+        <MapControlDock
           regions={regions}
           selectedRegion={selectedRegion}
+          searchableRegions={searchableRegions}
           layerVisibility={layerVisibility}
           mapTheme={activeTheme}
           isFullscreen={isFullscreen}
+          rightOffsetPx={rightDockOffsetPx}
           onZoomIn={handleZoomIn}
           onZoomOut={handleZoomOut}
           onResetViewport={handleReset}
@@ -332,18 +381,23 @@ export function MapView({
       ) : null}
 
       {/* Compact hover tooltip clamped inside container */}
-      {hoverInfo && !error && !isSwitchingStyle ? (
+      {showHoverTooltip && hoverInfo && !error && !isSwitchingStyle ? (
         <div
-          className="pointer-events-none absolute z-20 rounded-[8px] border border-[var(--border-default)] bg-white/95 px-2.5 py-1.5 text-[10px] shadow-[var(--shadow-card)]"
+          className={cn(
+            'pointer-events-none absolute z-20 rounded-[10px] border px-2.5 py-1.5 text-[10px]',
+            activeTheme === 'dark'
+              ? 'glass-float-dark text-slate-100'
+              : 'glass-float text-[#0b292c]',
+          )}
           style={{
             left: Math.min(hoverInfo.x + 12, Math.max(12, (wrapperRef.current?.clientWidth ?? 400) - 180)),
             top: Math.max(48, hoverInfo.y - 44),
           }}
         >
-          <p className="font-semibold text-[#071827]">
+          <p className="font-semibold">
             {hoverInfo.properties.id} · {formatWeightTonnes(hoverInfo.properties.weightKg)}
           </p>
-          <p className="text-[var(--text-muted)]">
+          <p className={activeTheme === 'dark' ? 'text-slate-300' : 'text-[var(--text-muted)]'}>
             {hoverInfo.properties.origin} → {hoverInfo.properties.destination} ·{' '}
             {FREIGHT_STATUS_LABELS[hoverInfo.properties.availabilityStatus]}
           </p>
@@ -354,20 +408,30 @@ export function MapView({
       {showPopup && selectedFreightDetails ? (
         <FreightPopup
           freight={selectedFreightDetails}
+          rightOffsetPx={rightOverlayOffsetPx}
           onDismiss={() => setDismissedPopupId(selectedFreightDetails.id)}
           onPlanTrip={onPlanSelectedFreight}
         />
       ) : routeSummaryOverlay && !error ? (
-        <RouteSummary summary={routeSummaryOverlay} mapTheme={activeTheme} />
+        <RouteSummary
+          summary={routeSummaryOverlay}
+          mapTheme={activeTheme}
+          rightOffsetPx={rightOverlayOffsetPx}
+        />
       ) : null}
 
       {/* Subtle loading pill during live style swaps */}
       {isSwitchingStyle && !error ? (
         <div
           role="status"
-          className="absolute top-3 left-1/2 z-20 -translate-x-1/2 inline-flex items-center gap-1.5 rounded-full border border-[var(--border-default)] bg-white/95 px-3 py-1 text-[11px] font-medium text-[#071827] shadow-[var(--shadow-card)]"
+          className={cn(
+            'absolute top-3 left-1/2 z-20 -translate-x-1/2 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium',
+            activeTheme === 'dark'
+              ? 'glass-float-dark text-slate-100'
+              : 'glass-float text-[#0b292c]',
+          )}
         >
-          <Loader2 className="h-3 w-3 animate-spin text-[#0d9488]" aria-hidden="true" />
+          <Loader2 className={cn('h-3 w-3 animate-spin', activeTheme === 'dark' ? 'text-[#9cebc6]' : 'text-[#006452]')} aria-hidden="true" />
           Switching map appearance…
         </div>
       ) : null}

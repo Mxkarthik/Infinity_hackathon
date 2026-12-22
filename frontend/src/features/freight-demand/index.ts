@@ -3,6 +3,10 @@ export {
   FreightDemandPlaceholder,
 } from './FreightDemandPlaceholder';
 export {
+  FloatingFreightExplorer,
+  type FloatingFreightExplorerProps,
+} from './components/FloatingFreightExplorer';
+export {
   FreightDemandPanel,
   type FreightDemandPanelProps,
 } from './components/FreightDemandPanel';

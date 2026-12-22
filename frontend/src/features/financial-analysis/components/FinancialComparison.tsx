@@ -8,7 +8,28 @@ export interface FinancialComparisonProps {
   revised: SimulationResponse;
 }
 
-export function FinancialComparison({
+export function FinancialComparison(props: FinancialComparisonProps | {
+  result: SimulationResponse;
+  candidates: SimulationResponse['alternatives'];
+  selectedId: string;
+}) {
+  if ('result' in props) {
+    const rows = props.result.financialComparison;
+    if (!props.candidates.length || !rows?.length) return null;
+    return <Card className="space-y-2 p-4 text-xs">
+      <h3 className="font-semibold">Additional cost versus recommendation</h3>
+      {rows.map(row => {
+        const candidate = props.candidates.find(item => item.strategyId === row.strategyId);
+        return candidate && <p key={row.strategyId} className={row.strategyId === props.selectedId ? 'font-bold' : ''}>
+          {candidate.label} · {formatCurrencyInr(row.additionalCostInr)}
+        </p>;
+      })}
+    </Card>;
+  }
+  return <RevisionComparison {...props} />;
+}
+
+function RevisionComparison({
   previous,
   revised,
 }: FinancialComparisonProps) {

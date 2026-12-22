@@ -27,7 +27,7 @@ export function FreightKpiStrip({
       value: showUnavailable ? PLACEHOLDER_VALUE : String(activeSummary.totalOpportunities),
       hint: filtersActive
         ? `of ${summary.totalOpportunities} total`
-        : 'Synthetic listings',
+        : 'Market-benchmarked lanes',
       icon: PackageSearch,
       tone: 'text-[var(--color-navy-900)] bg-[var(--surface-muted)]',
     },
@@ -36,7 +36,7 @@ export function FreightKpiStrip({
       value: showUnavailable
         ? PLACEHOLDER_VALUE
         : formatWeightTonnes(activeSummary.confirmedCargoKg),
-      hint: 'Locked demo freight',
+      hint: 'Pilot baseline (unverified live)',
       icon: PackageCheck,
       tone: 'text-[var(--color-emerald-700)] bg-[var(--color-emerald-50)]',
     },
@@ -66,12 +66,15 @@ export function FreightKpiStrip({
   return (
     <section
       aria-label="Freight demand summary indicators"
-      className="grid grid-cols-2 gap-3 lg:grid-cols-4"
+      className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3 xl:grid-cols-4"
     >
       {cards.map(({ label, value, hint, icon: Icon, tone }) => (
-        <Card key={label} className="flex items-center gap-3 px-4 py-3">
+        <Card
+          key={label}
+          className="v27-interactive-card flex min-w-0 items-center gap-3 overflow-hidden border-[#e2e8f0] bg-white px-4 py-3"
+        >
           <div
-            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-md)] ${tone}`}
+            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-md)] ring-1 ring-inset ring-black/6 ${tone}`}
           >
             <Icon className="h-4 w-4" aria-hidden="true" />
           </div>
@@ -79,7 +82,7 @@ export function FreightKpiStrip({
             <p className="truncate text-[11px] font-medium text-[var(--text-muted)]">
               {label}
             </p>
-            <p className="mt-0.5 text-lg font-bold tracking-tight text-[var(--text-primary)]">
+            <p className="font-display mt-0.5 text-xl font-bold text-[var(--text-primary)]">
               {value}
             </p>
             <p className="truncate text-[10px] text-[var(--text-subtle)]">{hint}</p>

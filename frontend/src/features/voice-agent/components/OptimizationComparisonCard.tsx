@@ -171,3 +171,25 @@ export function OptimizationComparisonCard({
     </div>
   );
 }
+
+export function ServerComparisonCard({comparison:c}:{comparison:import('@/types/strategy.types').RevisionComparison}) {
+  const {before:b,after:a}=c;
+  const rows=[
+    ['Vehicle',b.vehicleId,a.vehicleId],['Route',b.routeId,a.routeId],
+    ['Expenditure',fmtInr(b.costInr),fmtInr(a.costInr)],
+    ['Estimated contribution',fmtInr(b.contributionInr),fmtInr(a.contributionInr)],
+    ['Completion',fmtMin(b.completionMinutes),fmtMin(a.completionMinutes)],
+    ['Slack',fmtMin(b.slackMinutes),fmtMin(a.slackMinutes)],
+  ];
+  return <section className="fleet-planning-glass space-y-2 p-4 text-xs">
+    <h3 className="font-bold">Revision comparison</h3>
+    <table className="w-full table-fixed break-all text-left">
+      <thead><tr><th>Metric</th><th>Previous</th><th>Revised</th></tr></thead>
+      <tbody>{rows.map(([label,x,y])=><tr key={label}><td>{label}</td><td>{x??'—'}</td><td>{y??'—'}</td></tr>)}</tbody>
+    </table>
+    <p>{c.costSavingInr!==null && c.costSavingInr<0 ? 'Cost increase '+fmtInr(-c.costSavingInr) : 'Cost saving '+fmtInr(c.costSavingInr)}
+      {' · '}Contribution change {fmtInr(c.contributionImprovementInr)} · Completion change {fmtMin(c.completionChangeMinutes)} · Slack change {fmtMin(c.slackChangeMinutes)}</p>
+    {c.changedEvidence.length>0 && <p>Evidence changed · {c.changedEvidence.join(', ')}</p>}
+    <p>{c.trace.join(' ')}</p>
+  </section>;
+}

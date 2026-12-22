@@ -42,10 +42,8 @@ function isAllowedAudioMime(mimeType = "") {
   return ALLOWED_AUDIO_MIME_PATTERNS.some((prefix) => lower.startsWith(prefix));
 }
 
-function createVoiceRouter({ orchestrator, sessionStore, nluService, routingEngine, idempotencyStore, sarvamClient }) {
-  const router = express.Router();
-
-  const upload = multer({
+function createAudioUpload() {
+  return multer({
     storage: multer.memoryStorage(),
     limits: {
       fileSize: Number(process.env.MAX_AUDIO_BYTES || 10 * 1024 * 1024),
@@ -61,6 +59,12 @@ function createVoiceRouter({ orchestrator, sessionStore, nluService, routingEngi
       return cb(null, true);
     },
   });
+}
+
+function createVoiceRouter({ orchestrator, sessionStore, nluService, routingEngine, idempotencyStore, sarvamClient }) {
+  const router = express.Router();
+
+  const upload = createAudioUpload();
 
   router.get("/health", (_req, res) => {
     res.json({
@@ -359,5 +363,5 @@ function createVoiceRouter({ orchestrator, sessionStore, nluService, routingEngi
 }
 
 module.exports = {
-  createVoiceRouter,
+  createVoiceRouter, createAudioUpload,
 };

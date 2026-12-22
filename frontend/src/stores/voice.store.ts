@@ -41,6 +41,8 @@ export interface VoiceStoreState {
   closeDrawer: () => void;
   minimizeDrawer: () => void;
   restoreDrawer: () => void;
+  /** Route-change suspension: hides UI & invalidates in-flight calls without wiping transcript or approved state */
+  suspendForRouteChange: () => void;
   toggleExpanded: () => void;
   setExpanded: (expanded: boolean) => void;
   startSession: () => string;
@@ -121,6 +123,33 @@ export const useVoiceStore = create<VoiceStoreState>((set, get) => ({
       isOpen: true,
       isMinimized: false,
     }),
+
+  suspendForRouteChange: () =>
+    set((state) => ({
+      isOpen: false,
+      isMinimized: false,
+      isExpanded: false,
+      // Invalidate any in-flight STT/TTS/recalc promises so late responses cannot reopen UI
+      sessionGeneration: state.sessionGeneration + 1,
+      playingMessageId: null,
+      autoplayBlockedMessageId: null,
+      // Drop unconfirmed pending proposals so leaving Fleet Planning never applies them
+      pendingProposalPreview:
+        state.pendingProposalPreview?.status === 'pending'
+          ? null
+          : state.pendingProposalPreview,
+      status:
+        state.status === 'listening' ||
+        state.status === 'requesting_permission' ||
+        state.status === 'processing' ||
+        state.status === 'recalculating' ||
+        state.status === 'speaking' ||
+        state.status === 'connecting'
+          ? state.sessionId
+            ? 'ready'
+            : 'idle'
+          : state.status,
+    })),
 
   toggleExpanded: () =>
     set((state) => ({

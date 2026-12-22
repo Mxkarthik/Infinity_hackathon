@@ -57,6 +57,9 @@ export function ShipmentDetailsForm({
       return;
     }
     const def = REGION_BY_ID[regionId];
+    if (!def) {
+      return;
+    }
     if (role === 'origin') {
       onUpdateShipment({
         origin: regionId as CorridorHub,
@@ -110,7 +113,7 @@ export function ShipmentDetailsForm({
       {mode === 'existing_freight' ? (
         <label className="block space-y-1">
           <span className="text-[10px] font-medium text-[var(--text-muted)]">
-            Select freight opportunity (from Phase 02)
+            Select freight opportunity
           </span>
           <select
             value={shipment.shipmentId}
@@ -226,33 +229,33 @@ export function ShipmentDetailsForm({
 
       {/* Coordinates & map picker */}
       <div className="space-y-1.5 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--surface-subtle)] p-2.5">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
           <span className="text-[10px] font-semibold text-[var(--text-secondary)]">
             WGS84 Coordinates (lng, lat)
           </span>
-          <div className="flex gap-1">
+          <div className="flex shrink-0 gap-1">
             <Button
               variant={pickingTarget === 'origin' ? 'primary' : 'outline'}
               size="sm"
-              className="h-6 px-2 text-[10px]"
+              className="h-6 whitespace-nowrap px-2 text-[10px]"
               onClick={() =>
                 onToggleMapPicker(pickingTarget === 'origin' ? null : 'origin')
               }
             >
-              <Crosshair className="h-3 w-3" aria-hidden="true" />
+              <Crosshair className="h-3 w-3 shrink-0" aria-hidden="true" />
               {pickingTarget === 'origin' ? 'Click map…' : 'Pick origin'}
             </Button>
             <Button
               variant={pickingTarget === 'destination' ? 'primary' : 'outline'}
               size="sm"
-              className="h-6 px-2 text-[10px]"
+              className="h-6 whitespace-nowrap px-2 text-[10px]"
               onClick={() =>
                 onToggleMapPicker(
                   pickingTarget === 'destination' ? null : 'destination',
                 )
               }
             >
-              <Crosshair className="h-3 w-3" aria-hidden="true" />
+              <Crosshair className="h-3 w-3 shrink-0" aria-hidden="true" />
               {pickingTarget === 'destination' ? 'Click map…' : 'Pick drop'}
             </Button>
           </div>

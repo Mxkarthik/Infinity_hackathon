@@ -102,8 +102,8 @@ export function FleetPlanningForm({
             {shipment.shipmentId} · {shipment.origin} → {shipment.destination}
           </p>
         </div>
-        <span className="rounded-full bg-[var(--color-teal-50)] px-2 py-0.5 text-[10px] font-semibold text-[var(--color-teal-700)]">
-          Phase 03
+        <span className="rounded-full bg-[var(--color-teal-50)] px-2 py-0.5 text-[10px] font-semibold text-[var(--color-teal-700)] ring-1 ring-inset ring-[var(--color-teal-100)]">
+          Decision Studio
         </span>
       </div>
 
@@ -216,7 +216,7 @@ export function FleetPlanningForm({
           Simulate Transportation Plan
         </Button>
         <p className="mt-1.5 text-center text-[10px] text-[var(--text-subtle)]">
-          Validates inputs &amp; prepares PlanningRequest · Phase 04 runs routing
+          Validates inputs &amp; runs deterministic route and cost evaluation
         </p>
       </div>
     </Card>

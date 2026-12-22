@@ -19,7 +19,7 @@ export function VideoBackground({ onIntroCompleteChange }: VideoBackgroundProps)
     handleManualPlay,
     handleRetry,
   } = useVideoSequence({
-    introSrc: '/videos/video1.mp4',
+    introSrc: '/videos/Video1.mp4?v=2',
     loopSrc: '/videos/Video2.mp4',
   });
 

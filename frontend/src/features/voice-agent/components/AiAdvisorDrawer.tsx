@@ -49,7 +49,7 @@ export function AiAdvisorDrawer() {
   if (session.isMinimized && !session.isOpen) {
     return (
       <div className="fixed right-4 bottom-4 z-50">
-        <div className="flex items-center gap-2 rounded-full border border-[var(--border-default)] bg-white py-1.5 pr-1.5 pl-3 shadow-[var(--shadow-elevated)]">
+        <div className="glass-decision flex items-center gap-2 rounded-full border border-[var(--border-default)] py-1.5 pr-1.5 pl-3">
           <span
             className={cn(
               'h-2 w-2 rounded-full',
@@ -64,12 +64,12 @@ export function AiAdvisorDrawer() {
           <button
             type="button"
             onClick={session.restoreDrawer}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)] hover:text-[#087F7C]"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)] hover:text-[#006452]"
           >
-            <Phone className="h-3.5 w-3.5 text-[#087F7C]" aria-hidden="true" />
+            <Phone className="h-3.5 w-3.5 text-[#006452]" aria-hidden="true" />
             AI Advisor
             {session.messages.length > 0 && (
-              <span className="rounded-full bg-[var(--color-teal-50)] px-1.5 py-0.5 text-[10px] font-medium text-[#087F7C]">
+              <span className="rounded-full bg-[var(--color-teal-50)] px-1.5 py-0.5 text-[10px] font-semibold text-[#006452]">
                 {session.messages.length}
               </span>
             )}
@@ -157,23 +157,23 @@ export function AiAdvisorDrawer() {
         aria-modal={session.isExpanded ? 'true' : 'false'}
         aria-label={`${appConfig.name} AI Advisor voice assistant`}
         className={cn(
-          'fixed z-50 flex flex-col overflow-hidden bg-white shadow-2xl transition-all duration-200',
+          'glass-decision fixed z-50 flex flex-col overflow-hidden transition-all duration-200',
           session.isExpanded
             ? 'inset-0 sm:inset-auto sm:top-1/2 sm:left-1/2 sm:h-[min(860px,90vh)] sm:w-[min(720px,calc(100vw-2rem))] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:border sm:border-[var(--border-default)]'
             : 'inset-0 sm:left-auto sm:w-[500px] sm:rounded-l-2xl sm:border-l sm:border-[var(--border-default)] lg:w-[520px]',
         )}
       >
         {/* 1. Compact Header */}
-        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-white px-5 py-3.5">
+        <header className="glass-rail flex shrink-0 items-center justify-between gap-3 border-b border-[#0f383c] px-5 py-3.5 text-white">
           <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-[#087F7C] text-white shadow-xs">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-[#9cebc6] text-[#0a2428] shadow-xs">
               <AudioLines className="h-[18px] w-[18px]" aria-hidden="true" />
             </div>
             <div className="min-w-0">
-              <h2 className="truncate text-sm font-semibold text-[var(--text-primary)]">
+              <h2 className="truncate text-sm font-semibold text-white">
                 Fleet AI Advisor
               </h2>
-              <div className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
+              <div className="flex items-center gap-1.5 text-[11px] text-[#b5cfc3]">
                 <span className="truncate">Powered by Sarvam AI</span>
                 <span aria-hidden="true">·</span>
                 <span className="inline-flex items-center gap-1 whitespace-nowrap">
@@ -190,7 +190,7 @@ export function AiAdvisorDrawer() {
               onClick={session.handleMinimize}
               aria-label="Minimize AI Advisor"
               title="Minimize (preserves conversation)"
-              className="rounded-[var(--radius-sm)] p-1.5 text-[var(--text-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-[#087F7C]"
+              className="rounded-[var(--radius-sm)] p-1.5 text-[#b5cfc3] hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-[#9cebc6]"
             >
               <Minus className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -199,7 +199,7 @@ export function AiAdvisorDrawer() {
               onClick={session.toggleExpanded}
               aria-label={session.isExpanded ? 'Restore side panel' : 'Expand calling interface'}
               title={session.isExpanded ? 'Restore right drawer' : 'Expand centered view'}
-              className="hidden rounded-[var(--radius-sm)] p-1.5 text-[var(--text-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-[#087F7C] sm:inline-flex"
+              className="hidden rounded-[var(--radius-sm)] p-1.5 text-[#b5cfc3] hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-[#9cebc6] sm:inline-flex"
             >
               {session.isExpanded ? (
                 <Minimize2 className="h-4 w-4" aria-hidden="true" />
@@ -212,7 +212,7 @@ export function AiAdvisorDrawer() {
               onClick={session.handleCloseDrawer}
               aria-label="Close AI Advisor"
               title="Close"
-              className="rounded-[var(--radius-sm)] p-1.5 text-[var(--text-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-[#087F7C]"
+              className="rounded-[var(--radius-sm)] p-1.5 text-[#b5cfc3] hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-[#9cebc6]"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>

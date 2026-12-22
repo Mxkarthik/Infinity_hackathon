@@ -7,7 +7,7 @@ import type { CorridorHub, FreightOpportunity, GeoCoordinates } from '@/types';
  */
 export const MOCK_DATA_SOURCE_LABEL = 'Synthetic Demo Dataset (local mock)';
 export const DEMAND_FORECAST_DISCLAIMER =
-  'Illustrative demand — ML model integration pending.';
+  'Illustrative regional demand. See Fleet Planning for historical lane forecasts.';
 
 export const DEMO_DATASET_TIMESTAMP = '2026-12-22T09:00:00+05:30';
 
@@ -44,7 +44,7 @@ export const MOCK_FREIGHT_OPPORTUNITIES: readonly FreightOpportunity[] = [
     origin: 'Anakapalli',
     originCoordinates: { longitude: 83.0012, latitude: 17.6952 },
     destination: 'Visakhapatnam',
-    destinationCoordinates: { longitude: 83.2155, latitude: 17.6894 },
+    destinationCoordinates: { longitude: 83.3006938, latitude: 17.6939271 },
     cargoCategory: 'Industrial goods',
     weightKg: 8_000,
     quotedRevenueInr: 4_500,
