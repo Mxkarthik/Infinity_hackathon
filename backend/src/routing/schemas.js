@@ -53,6 +53,8 @@ const ProviderSchema = z.object({
     legs: z.array(z.object({ points: z.array(point).min(2) })).min(1),
     sections: z.array(z.object({
       sectionType: z.string(), travelMode: z.string().optional(),
+      effectiveSpeedInKmh: z.number().nonnegative().nullish().catch(undefined),
+      delayInSeconds: z.number().nonnegative().nullish().catch(undefined),
       startPointIndex: z.int().nonnegative().optional(), endPointIndex: z.int().nonnegative().optional(),
     })).default([]),
   })).max(3),

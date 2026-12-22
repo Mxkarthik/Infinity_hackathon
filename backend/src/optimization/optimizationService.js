@@ -98,6 +98,9 @@ function createOptimizationService(dependencies = {}) {
 
   return {
     evaluate, evaluateWithFleet, preview, allocate, reevaluate: evaluate,
+    evaluateEstimated: request => require("./estimatedPlanning").evaluateEstimated(request, routing, tolls, now),
+    previewLive: input => routing.previewLive(input),
+    refreshTraffic: id => routing.refreshTraffic(id),
     evaluateVehicle: (input) => finance.evaluateVehicle(input),
   };
 }

@@ -31,7 +31,7 @@ export function CostBreakdownChart({ strategy }: CostBreakdownChartProps) {
             Cost breakdown — {strategy.label.split(' — ')[0]}
           </h3>
           <p className="text-[11px] text-[var(--text-muted)]">
-            {costBreakdown.isAllInclusiveSpotQuote
+            {strategy.tripEstimate ? 'Estimated round-trip expenditure (INR)' : costBreakdown.isAllInclusiveSpotQuote
               ? 'All-inclusive spot quotation (no double counting)'
               : 'Modeled incremental trip expenditure (INR)'}
           </p>

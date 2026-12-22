@@ -75,7 +75,7 @@ function AssistantView({
     if (voice.status === 'error') return 'Error';
     if (voice.status === 'ended') return 'Call ended';
     if (isOutdated) return 'Plan outdated';
-    return 'Simulation Ready';
+    return rec?.tripEstimate?'Estimated plan · not dispatch-ready':'Simulation Ready';
   })();
 
   const handleMicToggle = () => {
@@ -231,6 +231,12 @@ function AssistantView({
               {simulationResponse.statusMessage ?? 'No recommendation available.'}
             </p>
           )}
+          {rec?.tripEstimate && <div className="mt-2 text-[11px] text-slate-700">
+            <strong>Why this route?</strong>
+            <p>{simulationResponse.decisionExplanation?.summary}</p>
+            {simulationResponse.decisionExplanation?.supportingInsights.slice(1,3).map(t=><p key={t}>{t}</p>)}
+            {rec.estimatedContributionInr<0 && <p className="text-red-700 font-semibold">Loss-making estimate. Review freight price, return load or hire costs before proceeding.</p>}
+          </div>}
         </div>
 
         {/* Inline voice backend notice (never fakes live STT/TTS!) */}

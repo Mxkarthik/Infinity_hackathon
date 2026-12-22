@@ -4,6 +4,7 @@ import type { MapTheme } from '@/components/map/map.types';
 import type { RoutingFetchResult, RoutingProviderRoute } from '@/types/optimization.types';
 
 const SRC_PRIMARY = 'fp-route-primary-src';
+const SRC_TRAFFIC = 'fp-route-traffic-src';
 const SRC_SHORTEST = 'fp-route-shortest-src';
 const SRC_ALT_COST = 'fp-route-alt-cost-src';
 const SRC_ALT_DIST = 'fp-route-alt-dist-src';
@@ -165,6 +166,8 @@ export interface MountRouteTrackOptions {
   highlightedRouteId?: string | null;
   visible: boolean;
   mapTheme: MapTheme;
+  trafficNow?: number;
+  trafficThresholds?: {green:number;yellow:number};
   onSelectAltRoute?: (routeId: string) => void;
 }
 
@@ -183,6 +186,35 @@ function toFeatureCollection(
   };
 }
 
+export const TRAFFIC_COLORS = {green:'#16A34A',yellow:'#EAB308',red:'#DC2626',gray:'#94A3B8'} as const;
+
+export function trafficFeatures(route: RoutingProviderRoute, now=Date.now(), thresholds={green:0.8,yellow:0.5}): FeatureCollection<LineString | MultiLineString> {
+  const fallback: FeatureCollection<LineString | MultiLineString> = {type:'FeatureCollection',features:[
+    {type:'Feature',geometry:route.geometry,properties:{color:TRAFFIC_COLORS.gray}},
+  ]};
+  if(route.geometry.type!=='LineString' || !route.trafficExpiresAtIso ||
+    !(Date.parse(route.trafficExpiresAtIso)>now)) return fallback;
+  const points=route.geometry.coordinates;
+  const ratios:(number|null)[]=Array(Math.max(0,points.length-1)).fill(null);
+  for(const section of route.trafficSegments ?? []) {
+    const {start,end,speedRatio}=section;
+    if(!Number.isInteger(start)||!Number.isInteger(end)||start<0||end<=start||end>=points.length||
+      typeof speedRatio!=='number'||!Number.isFinite(speedRatio)||speedRatio<0||speedRatio>1) continue;
+    // For overlapping provider sections retain the lowest supported speed ratio.
+    for(let i=start;i<end;i++) ratios[i]=ratios[i]===null?speedRatio:Math.min(ratios[i]!,speedRatio);
+  }
+  const color=(ratio:number|null)=>ratio===null?TRAFFIC_COLORS.gray:ratio>=thresholds.green?TRAFFIC_COLORS.green:ratio>=thresholds.yellow?TRAFFIC_COLORS.yellow:TRAFFIC_COLORS.red;
+  const features: Feature<LineString>[]=[];
+  let start=0;
+  for(let i=1;i<=ratios.length;i++) {
+    if(i===ratios.length || color(ratios[i]!)!==color(ratios[start]!)) {
+      features.push({type:'Feature',geometry:{type:'LineString',coordinates:points.slice(start,i+1)},properties:{color:color(ratios[start]!)}});
+      start=i;
+    }
+  }
+  return features.length?{type:'FeatureCollection',features}:fallback;
+}
+
 function upsertGeoJsonSource(
   map: MapLibreMap,
   sourceId: string,
@@ -198,10 +230,8 @@ function upsertGeoJsonSource(
 
 /**
  * Mounts classified, deduplicated road geometry layers:
- * - Optimized (#087568 solid emerald, 4-5px, rounded joins, casing, chevrons)
- * - Shortest distinct (#2563EB solid blue, 3-4px)
- * - Higher-cost alternative (#64748B dotted slate, ~3px)
- * - Longer-distance alternative (#D97706 dotted amber, ~3px)
+ * - Selected road: solid route-specific traffic colors with contrasting casing
+ * - Other actual geometries: muted, dotted alternatives below the selected road
  */
 export function mountRouteTrackLayers(
   map: MapLibreMap,
@@ -213,7 +243,7 @@ export function mountRouteTrackLayers(
     highlightedRouteId = null,
     visible,
     mapTheme,
-    onSelectAltRoute,
+    onSelectAltRoute, trafficNow = Date.now(), trafficThresholds,
   } = options;
 
   const removeAll = () => {
@@ -222,7 +252,7 @@ export function mountRouteTrackLayers(
         map.removeLayer(id);
       }
     }
-    for (const srcId of [SRC_PRIMARY, SRC_SHORTEST, SRC_ALT_COST, SRC_ALT_DIST]) {
+    for (const srcId of [SRC_PRIMARY, SRC_TRAFFIC, SRC_SHORTEST, SRC_ALT_COST, SRC_ALT_DIST]) {
       if (map.getSource(srcId)) {
         map.removeSource(srcId);
       }
@@ -261,6 +291,7 @@ export function mountRouteTrackLayers(
   upsertGeoJsonSource(map, SRC_ALT_COST, toFeatureCollection(altCostItems));
   upsertGeoJsonSource(map, SRC_SHORTEST, toFeatureCollection(shortestItems));
   upsertGeoJsonSource(map, SRC_PRIMARY, toFeatureCollection(primaryItems));
+  upsertGeoJsonSource(map, SRC_TRAFFIC, trafficFeatures(primaryItems[0]!.route,trafficNow,trafficThresholds));
 
   const isDark = mapTheme === 'dark';
   const casingColor = isDark ? '#0F172A' : '#FFFFFF';
@@ -274,7 +305,7 @@ export function mountRouteTrackLayers(
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: {
         'line-color': casingColor,
-        'line-width': 5.2,
+        'line-width': 3.5,
         'line-opacity': 0.88,
       },
     });
@@ -286,12 +317,12 @@ export function mountRouteTrackLayers(
       source: SRC_ALT_DIST,
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: {
-        'line-color': '#C18B35',
+        'line-color': '#8496AB',
         'line-width': [
           'case',
           ['==', ['get', 'routeId'], highlightedRouteId ?? ''],
-          4.8,
-          3.5,
+          3.2,
+          2.3,
         ],
         'line-dasharray': [1, 2],
         'line-opacity': 0.9,
@@ -301,8 +332,8 @@ export function mountRouteTrackLayers(
     map.setPaintProperty('fp-route-alt-dist-dash', 'line-width', [
       'case',
       ['==', ['get', 'routeId'], highlightedRouteId ?? ''],
-      4.8,
-      3.5,
+      3.2,
+      2.3,
     ]);
   }
 
@@ -315,7 +346,7 @@ export function mountRouteTrackLayers(
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: {
         'line-color': casingColor,
-        'line-width': 5.2,
+        'line-width': 3.5,
         'line-opacity': 0.88,
       },
     });
@@ -331,8 +362,8 @@ export function mountRouteTrackLayers(
         'line-width': [
           'case',
           ['==', ['get', 'routeId'], highlightedRouteId ?? ''],
-          4.8,
-          3.5,
+          3.2,
+          2.3,
         ],
         'line-dasharray': [1, 2],
         'line-opacity': 0.9,
@@ -342,8 +373,8 @@ export function mountRouteTrackLayers(
     map.setPaintProperty('fp-route-alt-cost-dash', 'line-width', [
       'case',
       ['==', ['get', 'routeId'], highlightedRouteId ?? ''],
-      4.8,
-      3.5,
+      3.2,
+      2.3,
     ]);
   }
 
@@ -356,7 +387,7 @@ export function mountRouteTrackLayers(
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: {
         'line-color': casingColor,
-        'line-width': 5.2,
+        'line-width': 3.5,
         'line-opacity': 0.88,
       },
     });
@@ -372,8 +403,8 @@ export function mountRouteTrackLayers(
         'line-width': [
           'case',
           ['==', ['get', 'routeId'], highlightedRouteId ?? ''],
-          4.8,
-          3.5,
+          3.2,
+          2.3,
         ],
         'line-dasharray': [1, 2],
         'line-opacity': 0.9,
@@ -381,60 +412,17 @@ export function mountRouteTrackLayers(
     });
   }
 
-  // 4. Recommended Route (#008575 solid emerald, 6px width, subtle darker outline, highest visual priority)
-  if (!map.getLayer('fp-route-primary-glow')) {
-    map.addLayer({
-      id: 'fp-route-primary-glow',
-      type: 'line',
-      source: SRC_PRIMARY,
-      layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: {
-        'line-color': '#14B8A6',
-        'line-width': 12,
-        'line-opacity': isDark ? 0.16 : 0.1,
-        'line-blur': 4,
-      },
-    });
-  }
-  if (!map.getLayer('fp-route-primary-casing')) {
-    map.addLayer({
-      id: 'fp-route-primary-casing',
-      type: 'line',
-      source: SRC_PRIMARY,
-      layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: {
-        'line-color': '#044D43',
-        'line-width': 8.5,
-        'line-opacity': 0.92,
-      },
-    });
-  }
-  if (!map.getLayer('fp-route-primary-core')) {
-    map.addLayer({
-      id: 'fp-route-primary-core',
-      type: 'line',
-      source: SRC_PRIMARY,
-      layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: {
-        'line-color': '#008575',
-        'line-width': 6,
-        'line-opacity': 1,
-      },
-    });
-  }
-  if (!map.getLayer('fp-route-primary-highlight')) {
-    map.addLayer({
-      id: 'fp-route-primary-highlight',
-      type: 'line',
-      source: SRC_PRIMARY,
-      layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: {
-        'line-color': '#A7F3D0',
-        'line-width': ['interpolate', ['linear'], ['zoom'], 7, 0.8, 12, 1.2],
-        'line-opacity': 0.44,
-      },
-    });
-  }
+  // 4. Selected route: one contrasting outline and traffic-colored solid core.
+  map.addLayer({
+    id:'fp-route-primary-casing',type:'line',source:SRC_PRIMARY,
+    layout:{'line-cap':'round','line-join':'round'},
+    paint:{'line-color':isDark?'#0F172A':'#FFFFFF','line-width':9,'line-opacity':0.98},
+  });
+  map.addLayer({
+    id:'fp-route-primary-core',type:'line',source:SRC_TRAFFIC,
+    layout:{'line-cap':'butt','line-join':'round'},
+    paint:{'line-color':['get','color'],'line-width':6.5,'line-opacity':1},
+  });
   if (!map.getLayer('fp-route-primary-chevrons')) {
     map.addLayer({
       id: 'fp-route-primary-chevrons',
@@ -462,6 +450,8 @@ export function mountRouteTrackLayers(
   ] as const;
 
   const handleAltClick = (event: MapLayerMouseEvent) => {
+    // Shared road portions must not accidentally switch the selected route.
+    if(map.queryRenderedFeatures(event.point,{layers:['fp-route-primary-core']}).length) return;
     const clickedId = event.features?.[0]?.properties?.routeId;
     if (typeof clickedId === 'string' && onSelectAltRoute) {
       onSelectAltRoute(clickedId);

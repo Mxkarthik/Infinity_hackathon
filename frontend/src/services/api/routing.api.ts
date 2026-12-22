@@ -1,3 +1,4 @@
+import { localRequest } from './strategy.api';
 import type { LineString, MultiLineString } from 'geojson';
 import { isValidLngLat } from '@/components/map/utils/geojson';
 import { envConfig } from '@/config';
@@ -336,4 +337,32 @@ export async function fetchRoadRoutes(
 
 export function clearRoutingCache(): void {
   routeCache.clear();
+}
+
+/** Independent live TomTom corridor preview; never substitutes synthetic geometry. */
+export async function fetchTomTomRoutes(origin: GeoCoordinates, destination: GeoCoordinates): Promise<RoutingFetchResult> {
+  const unavailable = {status:'unavailable' as const,routes:[],sourceUrl:'TomTom',fromCache:false};
+  try {
+    const result = await localRequest('/api/v1/optimization/routes/live',{origin,destination});
+    const routes: RoutingProviderRoute[] = (Array.isArray(result?.routes) ? result.routes : []).flatMap((r: Record<string, unknown>,i: number) => {
+      if (!isValidLineGeometry(r.routeGeometry) || typeof r.routeId !== 'string' || typeof r.distanceKm !== 'number' ||
+          typeof r.travelDurationMinutes !== 'number' || !Number.isFinite(r.distanceKm) || !Number.isFinite(r.travelDurationMinutes)) return [];
+      return [{routeId:r.routeId,geometry:r.routeGeometry,distanceKm:Math.round(r.distanceKm*10)/10,
+        durationMinutes:Math.round(r.travelDurationMinutes),source:'TomTom',profile:'truck (unverified dimensions / clearance)',isTruckVerified:false,
+        flowStatus:typeof r.flowStatus==="string"?r.flowStatus:undefined,
+        trafficSegments:Array.isArray(r.trafficSegments) ? r.trafficSegments.filter(s => s && Number.isInteger(s.start) && Number.isInteger(s.end) && s.start>=0 && s.end>s.start && (s.speedRatio===null || (typeof s.speedRatio==='number' && Number.isFinite(s.speedRatio) && s.speedRatio>=0 && s.speedRatio<=1))) : [],
+        trafficExpiresAtIso:typeof r.trafficExpiresAtIso==='string' ? r.trafficExpiresAtIso : null,
+        trafficDelayMinutes:typeof r.trafficDelayMinutes === 'number' ? r.trafficDelayMinutes : null,
+        estimatedArrivalTimeIso:typeof r.estimatedArrivalTimeIso === 'string' ? r.estimatedArrivalTimeIso : undefined,
+        label:i===0?'TomTom route preview':`TomTom alternative ${i}`}];
+    });
+    return routes.length ? {status:'available',routes,sourceUrl:'TomTom',fromCache:false} : {...unavailable,message:'TomTom returned no valid route.'};
+  } catch (error) {
+    return {...unavailable,message:error instanceof Error ? error.message : 'TomTom route unavailable.'};
+  }
+}
+
+export async function refreshTomTomTraffic(routeId:string): Promise<Pick<RoutingProviderRoute,'routeId'|'trafficSegments'|'trafficExpiresAtIso'|'flowStatus'>> {
+  try {return await localRequest('/api/v1/optimization/routes/traffic',{routeId});}
+  catch {return {routeId,trafficSegments:[],trafficExpiresAtIso:null,flowStatus:'refresh_unavailable'};}
 }

@@ -279,11 +279,14 @@ export const usePlanningStore = create<PlanningStoreState>((set, get) => ({
       const nextShipment = freightOpportunityToShipmentInput(freight);
       const replayEnabled = replay && freight.id === 'FR-001' && freight.isSynthetic;
       if (replayEnabled) {
+        // Keep the explicitly selected historical replay aligned with its fixed fixture.
+        nextShipment.destinationCoordinates = {latitude:17.6894,longitude:83.2155};
         nextShipment.pickupWindowStartIso = '2030-01-01T02:30:00Z';
         nextShipment.deliveryDeadlineIso = '2030-01-01T10:30:00Z';
         nextShipment.notes = 'Synthetic FR-001 replay only. No live clearance or dispatch.';
       }
       const limits = createDefaultConstraintsForShipment(nextShipment);
+      if (!replayEnabled) limits.hardConstraints.deliveryAllowanceMinutes = freight.deliveryAllowanceMinutes;
       if (replayEnabled) {
         limits.hardConstraints.deliveryAllowanceMinutes = 180;
         limits.hardConstraints.pinnedVehicleId = 'LT-001';
@@ -501,6 +504,15 @@ export const usePlanningStore = create<PlanningStoreState>((set, get) => ({
       state.constraints,
     );
 
+    const estimated = envConfig.strategyExecution === 'backend' && !state.replay && state.dataMode === 'mock' &&
+      state.shipment.isSynthetic && state.shipment.sourceMode === 'existing_freight';
+    // Ignore expired synthetic spot quotes only when they are the sole failure;
+    // the backend prices a separate illustrative vehicle hire, never that quote.
+    if (estimated) for (const item of assessments) {
+      if (item.status === 'ineligible' && item.reasons.every(r=>r.startsWith('Spot quotation ') && r.includes('expired'))) {
+        item.status = 'pending_verification';
+      }
+    }
     const validation = validatePlanningInputs(
       state.shipment,
       state.forecastLaneDemandKg,
@@ -509,6 +521,11 @@ export const usePlanningStore = create<PlanningStoreState>((set, get) => ({
       assessments,
     );
 
+    if (estimated) {
+      validation.blockingErrors = validation.blockingErrors.filter(e=>e.id !== 'no-eligible-vehicle' &&
+        !['missing-diesel-price','missing-petrol-price'].includes(e.id) && !e.id.startsWith('missing-mileage-'));
+      validation.isValid = validation.blockingErrors.length === 0;
+    }
     if (!validation.isValid) {
       set({
         lastValidation: validation,
@@ -530,6 +547,7 @@ export const usePlanningStore = create<PlanningStoreState>((set, get) => ({
       source: 'manual',
     });
 
+    if (estimated) request.metadata.planningMode = "estimated";
     set({
       lastValidation: validation,
       preparedRequest: request,

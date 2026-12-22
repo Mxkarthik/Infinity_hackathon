@@ -1,6 +1,8 @@
+import { fetchTomTomRoutes, refreshTomTomTraffic } from '@/services/api/routing.api';
+import type { RoutingFetchResult } from '@/types/optimization.types';
 import { ServerComparisonCard } from '@/features/voice-agent/components/OptimizationComparisonCard';
 import { PlanningInsights } from '@/features/fleet-planning/components/PlanningInsights';
-import { candidateRoute, strategyView } from '@/features/fleet-planning/strategyView';
+import { candidateRoute, rankedRoutes, strategyView } from '@/features/fleet-planning/strategyView';
 import { FinancialOverview } from '@/features/financial-analysis/components/FinancialOverview';
 import { FinancialComparison } from '@/features/financial-analysis/components/FinancialComparison';
 import { CostBreakdownChart } from '@/features/financial-analysis/components/CostBreakdownChart';
@@ -111,11 +113,71 @@ export function FleetPlanning() {
   const strategy = useStrategyStore();
   const replay = usePlanningStore(s => s.replay);
   const [inspection, setInspection] = useState<{ simulationId: string; id: string }>();
-  const { active, ranked, candidate, outdated } = strategyView(
+  const { active, ranked, candidate, outdated } = useMemo(()=>strategyView(
     backend ? strategy.active : null, preparedRequest?.requestId,
     inspection?.simulationId === strategy.active?.result.simulationId ? inspection?.id : undefined,
-  );
+  ),[backend,strategy.active,preparedRequest?.requestId,inspection]);
+  const [previewAttempt,setPreviewAttempt] = useState(0);
+  const [livePreview,setLivePreview] = useState<{key:string; status:'loading'|'ready'|'error'; result:RoutingFetchResult|null}>();
+  const o = shipment.originCoordinates, d = shipment.destinationCoordinates;
+  const previewKey = `${o.latitude},${o.longitude}:${d.latitude},${d.longitude}`;
+  const preview = livePreview?.key === previewKey ? livePreview : undefined;
+  const [previewSelection,setPreviewSelection]=useState<{key:string;id:string}>();
+
+  useEffect(()=>{
+    if (!backend || replay || !shipment.origin.trim() || !shipment.destination.trim() || !toValidLngLat(o) || !toValidLngLat(d) ||
+        (o.latitude === d.latitude && o.longitude === d.longitude)) return;
+    let cancelled=false;
+    setLivePreview({key:previewKey,status:'loading',result:null});
+    let refreshTimer: number | undefined;
+    const refresh=async()=>{
+      const result=await fetchTomTomRoutes(o,d);
+      if(cancelled)return;
+      setLivePreview(previous=>({key:previewKey,status:result.status==='available'?'ready':'error',
+        result:result.status==='available' || previous?.key!==previewKey || previous.result?.status!=='available' ? result :
+          {...previous.result,message:result.message,routes:previous.result.routes.map(road=>({...road,trafficSegments:[],trafficExpiresAtIso:null,trafficDelayMinutes:null,estimatedArrivalTimeIso:undefined}))}}));
+      refreshTimer=window.setTimeout(()=>void refresh(),90000);
+    };
+    const timer=window.setTimeout(()=>void refresh(),350);
+    return ()=>{cancelled=true;window.clearTimeout(timer);window.clearTimeout(refreshTimer);};
+  },[backend,replay,previewAttempt,previewKey,shipment.origin,shipment.destination,o.latitude,o.longitude,d.latitude,d.longitude]);
   const route = useMemo(() => candidateRoute(candidate), [candidate]);
+  const [refreshedTraffic,setRefreshedTraffic]=useState<Awaited<ReturnType<typeof refreshTomTomTraffic>>>();
+  const displayedRouting = useMemo(()=>{
+    if(!backend)return null;
+    const optimized=rankedRoutes(ranked,candidate);
+    if(!optimized){
+      const result=!replay?preview?.result:null;
+      if(result&&refreshedTraffic?.routeId)return {...result,routes:result.routes.map(r=>r.routeId===refreshedTraffic.routeId&&refreshedTraffic.trafficExpiresAtIso&&
+        Date.parse(refreshedTraffic.trafficExpiresAtIso)>(Date.parse(r.trafficExpiresAtIso??'')||0)?{...r,...refreshedTraffic}:r)};
+      return result??null;
+    }
+    // Refresh traffic only for identical provider geometry, never overwrite ranked cost/ETA.
+    return {...optimized,routes:optimized.routes.map(road=>{
+      const current=preview?.result?.routes.find(r=>r.routeId===road.routeId && r.trafficExpiresAtIso &&
+        Date.parse(r.trafficExpiresAtIso)>(Date.parse(road.trafficExpiresAtIso??'')||0));
+      if(refreshedTraffic?.routeId===road.routeId && refreshedTraffic.trafficExpiresAtIso &&
+          Date.parse(refreshedTraffic.trafficExpiresAtIso)>(Date.parse(road.trafficExpiresAtIso??'')||0))return {...road,...refreshedTraffic};
+      return current ? {...road,trafficSegments:current.trafficSegments,flowStatus:current.flowStatus,trafficExpiresAtIso:current.trafficExpiresAtIso} : road;
+    })};
+  },[backend,ranked,candidate,replay,preview?.result,refreshedTraffic]);
+  const selectedLiveRouteId = candidate && displayedRouting?.routes.some(r=>r.routeId===candidate.routeId) ? candidate.routeId :
+    previewSelection?.key===previewKey && displayedRouting?.routes.some(r=>r.routeId===previewSelection.id) ? previewSelection.id : displayedRouting?.routes[0]?.routeId ?? null;
+  useEffect(()=>{
+    if(!backend||replay||!selectedLiveRouteId)return;
+    let cancelled=false;let timer:number;
+    const refresh=async()=>{const data=await refreshTomTomTraffic(selectedLiveRouteId);if(!cancelled){setRefreshedTraffic(data);timer=window.setTimeout(refresh,90000);}};
+    const selected=displayedRouting?.routes.find(r=>r.routeId===selectedLiveRouteId);
+    timer=window.setTimeout(refresh,selected?.flowStatus?90000:350);
+    return ()=>{cancelled=true;window.clearTimeout(timer);};
+  },[backend,replay,selectedLiveRouteId]);
+  const handleSelectLiveRoute=useCallback((id:string)=>{
+    if(active) {
+      const match=ranked.find(r=>r.routeId===id);
+      if(match) {setInspection({simulationId:active.result.simulationId,id:match.strategyId});return;}
+    }
+    setPreviewSelection({key:previewKey,id});
+  },[active,ranked,previewKey]);
   const inspecting = candidate && candidate !== ranked[0];
   const routeLabel = candidate ? [
     candidate.routeProvider === 'synthetic_replay' ? 'Synthetic replay' : candidate.routeProvider,
@@ -512,7 +574,7 @@ export function FleetPlanning() {
     <div className="flex flex-col gap-3.5">
       {backend && (
         <section className="flex flex-wrap items-center gap-3 rounded-xl border border-teal-200 bg-white px-4 py-3 text-sm">
-          <strong>Backend strategy · Synthetic catalog</strong>
+          <strong>{replay ? 'Synthetic replay · No dispatch' : (shipment.isSynthetic && shipment.sourceMode==='existing_freight' ? 'Estimated planning · Live TomTom · Synthetic fleet' : 'Live TomTom planning · Operational verification required')}</strong>
           {shipment.shipmentId === 'FR-001' && (
             <Button variant="outline" size="sm" disabled={strategy.loading}
               onClick={() => {
@@ -522,6 +584,7 @@ export function FleetPlanning() {
               {replay ? 'Exit synthetic replay' : 'Load FR-001 synthetic replay'}
             </Button>
           )}
+          {!replay && preview?.status==='error' && <Button variant="outline" size="sm" onClick={()=>setPreviewAttempt(i=>i+1)}>Retry live route</Button>}
           {replay && <span>Test clock · 1 Jan 2030 · LT-001 · Synthetic route and costs · No dispatch</span>}
           <span role="status" className="break-all">
             {strategy.loading ? 'Creating strategy…' : outdated ? 'Outdated · Planning inputs changed. Run Simulation again.' : active &&
@@ -531,7 +594,7 @@ export function FleetPlanning() {
           {!active && !strategy.loading && <span>Run Simulation to use Fleet Assistant.</span>}
           {active && assistantDismissed && <Button size="sm" onClick={()=>setAssistantDismissed(false)}>Open Fleet Assistant</Button>}
           {active && <div className="w-full space-y-1 text-xs text-slate-700">
-            {!active.provenance.fleetSnapshotAvailable && <p>Trusted fleet evidence unavailable for this scenario.</p>}
+            {!active.provenance.fleetSnapshotAvailable && active.result.metadata.evaluationMode!== "estimated_planning" && <p>Trusted fleet evidence unavailable. Live recommendations require verified vehicle, driver, route and cost records. Synthetic replay is available separately.</p>}
             {!candidate && <p>No current recommendation. Expenditure and contribution unavailable.</p>}
             {active.result.warnings.map(w => <p key={w.id}>{w.message}</p>)}
             {!!active.result.rejectedCandidates.length && <details open={!candidate}>
@@ -544,7 +607,6 @@ export function FleetPlanning() {
           </div>}
           {retry && strategy.error && <div role="alert" className="w-full text-red-800">
             {strategy.error.message}
-            {strategy.error.challenge && <code className="block select-all">node frontend/server/approveDemo.mjs {strategy.error.challenge}</code>}
             <button type="button" className="underline" onClick={() => void handleRunSimulation()}>Retry strategy creation</button>
           </div>}
         </section>
@@ -631,10 +693,11 @@ export function FleetPlanning() {
             activeVehicleAssessment?.vehicle.mileageKmPerLitre ??
             operationalCosts.mileageOverrideKmPerLitre
           }
-          routingStatus={backend ? 'idle' : routingStatus}
-          candidateLabel={backend ? routeLabel ?? '' : undefined}
-          routingResult={backend ? route.routing : routingResult}
-          selectedOsrmRouteId={backend ? candidate?.routeId ?? null : selectedOsrmRouteId}
+          routingStatus={backend ? (replay ? 'idle' : preview?.status ?? 'idle') : routingStatus}
+          liveTraffic={backend && !replay}
+          candidateLabel={backend ? routeLabel ?? (replay ? 'Synthetic replay' : 'TomTom route preview') : undefined}
+          routingResult={backend ? displayedRouting : routingResult}
+          selectedOsrmRouteId={backend ? selectedLiveRouteId : selectedOsrmRouteId}
           highlightedOsrmRouteId={backend ? null : highlightedOsrmRouteId}
           recommendedStrategy={backend ? candidate : recommendedStrategy}
           inspectedStrategy={activeStrategy}
@@ -644,7 +707,7 @@ export function FleetPlanning() {
           hasSimulation={backend ? Boolean(candidate) : hasValidSimulation}
           isAssistantVisible={showAssistant}
           onToggleLayer={handleToggleLayer}
-          onSelectOsrmRouteId={selectOsrmRouteId}
+          onSelectOsrmRouteId={backend ? handleSelectLiveRoute : selectOsrmRouteId}
           onSelectFreight={(id) => {
             if (!id) return;
             const match = opportunities.find((f) => f.id === id);
@@ -679,7 +742,7 @@ export function FleetPlanning() {
           selectedPreviewId={activeStrategy?.strategyId ?? null}
           approvedStrategyId={backend ? null : latestApprovedStrategyId}
           emptyMessage={active?.result.statusMessage}
-          distinctRouteCount={backend ? (candidate ? 1 : 0) : distinctRouteCount}
+          distinctRouteCount={backend ? (displayedRouting?.routes.length ?? 0) : distinctRouteCount}
           isOutdated={isOutdated}
           onSelectPreview={
             active
@@ -709,17 +772,38 @@ export function FleetPlanning() {
           modeledExpenditureInr={activeStrategy?.modeledExpenditureInr ?? null}
           estimatedContributionInr={activeStrategy?.estimatedContributionInr ?? null}
           isSimulated={Boolean(activeStrategy)}
+          isEstimated={Boolean(activeStrategy?.tripEstimate)}
         />
       </div>
 
       {active && candidate && <section className="space-y-3" aria-label="Backend financial evaluation">
         <div className="fleet-planning-glass px-4 py-3 text-xs text-slate-700">
+          {candidate.tripEstimate && <p className="font-semibold text-amber-700">Estimated planning · synthetic fleet and cost assumptions · not dispatch-ready</p>}
           <strong>{routeLabel} · {candidate.vehicleId} · {candidate.ownershipType}</strong>
           <p className="break-all">Route {candidate.routeId} · {candidate.routeRetrievedAtIso} · {candidate.travelDurationMinutes} min travel · {candidate.completionDurationMinutes} min total</p>
           <p>Toll · {candidate.tollResult?.source.replaceAll('_', ' ')} · {candidate.tollResult?.status}</p>
           {inspecting && <p>Inspection only. The recommendation remains {recommendedStrategy?.label}.</p>}
         </div>
         <FinancialOverview strategy={candidate} />
+        {candidate.tripEstimate && <div className="fleet-planning-glass px-4 py-3 text-xs text-slate-700 space-y-2">
+          <h3 className="font-semibold">Estimated round-trip economics</h3>
+          <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+            {[
+              ['Outbound freight revenue', '₹'+candidate.tripEstimate.outboundRevenueInr.toLocaleString('en-IN')],
+              ['Expected return revenue', '₹'+candidate.tripEstimate.expectedReturnRevenueInr.toLocaleString('en-IN')],
+              ['Return match rate', candidate.tripEstimate.returnMatchProbability===null?'Unknown · conservative zero':(candidate.tripEstimate.returnMatchProbability*100)+'% synthetic history'],
+              ['Outbound fuel', candidate.tripEstimate.outboundFuelLitres+' L'],
+              ['Incremental traffic fuel', candidate.tripEstimate.trafficFuelLitres===null?'Unavailable':candidate.tripEstimate.trafficFuelLitres+' L'],
+              ['Empty return if unmatched', '₹'+candidate.tripEstimate.emptyReturnIfUnmatchedInr.toLocaleString('en-IN')],
+              ['Expected profit / round-trip km', '₹'+candidate.tripEstimate.estimatedProfitPerKmInr.toLocaleString('en-IN')],
+              ['Estimated round-trip distance', candidate.tripEstimate.estimatedRoundTripKm+' km'],
+              ...(candidate.tripEstimate.repositionKm ? [['Inbound mobilization',candidate.tripEstimate.repositionKm+' km · '+candidate.tripEstimate.repositionMinutes+' min']] : []),
+            ].map(([label,value])=><div key={label}><p className="text-slate-500">{label}</p><strong>{value}</strong></div>)}
+          </div>
+          <details><summary className="cursor-pointer font-semibold">Input provenance and cost assumptions</summary>
+            <ul className="list-disc pl-4">{active.result.financialSummary?.disclosures.map(t=><li key={t}>{t}</li>)}</ul>
+          </details>
+        </div>}
         <div className="grid gap-3 lg:grid-cols-2">
           <CostBreakdownChart strategy={candidate} />
           <div className="space-y-3">

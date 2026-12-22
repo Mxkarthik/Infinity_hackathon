@@ -93,3 +93,30 @@ test('edits, late results, domain failures and incomplete evidence remove active
   rev.result.recommendedStrategy.modeledExpenditureInr = null;
   assert.equal(strategyView(rev,'current').candidate,null);
 });
+
+import {trafficFeatures,TRAFFIC_COLORS,classifyAndDeduplicateRoutes} from '../src/features/fleet-planning/visualization/RouteTrackLayers.ts';
+import {rankedRoutes} from '../src/features/fleet-planning/strategyView.ts';
+
+test('route congestion colors are section-bound, with uncovered and expired geometry gray',()=>{
+  const points=Array.from({length:6},(_,i)=>[83+i*0.01,17]);
+  const road={routeId:'route',geometry:{type:'LineString',coordinates:points},trafficExpiresAtIso:'2030-01-01T00:05:00Z',
+    trafficSegments:[{start:0,end:1,speedRatio:.8},{start:1,end:3,speedRatio:.5},{start:2,end:3,speedRatio:.49},{start:4,end:5,speedRatio:null},{start:2,end:999,speedRatio:1}]};
+  const features=trafficFeatures(road,Date.parse('2030-01-01T00:00:00Z')).features;
+  assert.deepEqual(features.map(f=>f.properties.color),[TRAFFIC_COLORS.green,TRAFFIC_COLORS.yellow,TRAFFIC_COLORS.red,TRAFFIC_COLORS.gray]);
+  assert.deepEqual(features.map(f=>f.geometry.coordinates),[points.slice(0,2),points.slice(1,3),points.slice(2,4),points.slice(3,6)]);
+  assert.equal(trafficFeatures(road,Date.parse('2030-01-01T00:05:00Z')).features[0].properties.color,TRAFFIC_COLORS.gray);
+});
+
+test('switching selected route promotes actual alternative without changing backend recommendation',()=>{
+  const original=fixture(),alt=fixture('A',3450);
+  alt.routeGeometry={type:'LineString',coordinates:[[83,17],[83.5,17.2],[84,16]]};
+  const result=rankedRoutes([original,alt],alt);
+  assert.equal(result.routes[0].isRecommended,true);
+  assert.equal(result.routes[1].estimatedCostInr,3450);
+  const selected=classifyAndDeduplicateRoutes(result.routes,alt.routeId);
+  assert.equal(selected[0].route.routeId,alt.routeId);
+  assert.equal(selected[0].role,'optimized');
+  assert.notEqual(selected[1].role,'optimized');
+  assert.equal(selected[1].route.routeId,original.routeId);
+  assert.equal(selected[1].route.isRecommended,true);
+});

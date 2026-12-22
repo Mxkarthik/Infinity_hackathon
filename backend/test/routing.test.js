@@ -243,3 +243,55 @@ it("sends the later pickup or departure instant for a future preview", async t =
   assert.equal(c.departureTimeIso, "2030-01-01T04:00:00.000Z");
   assert.equal(c.trafficDataStatus, "predicted");
 });
+
+it("independent live preview normalizes the current FR-001 corridor twice without fleet evidence", async () => {
+  const origin = {latitude:17.6952,longitude:83.0012};
+  const destination = {latitude:17.6939271,longitude:83.3006938};
+  let calls = 0;
+  const service = routing(async url => {
+    const parsed = new URL(url);
+    if(parsed.pathname.includes("flowSegmentData"))return Response.json({});
+    calls++;
+    assert.equal(parsed.pathname, `/routing/1/calculateRoute/${origin.latitude},${origin.longitude}:${destination.latitude},${destination.longitude}/json`);
+    assert.equal(parsed.searchParams.get('traffic'), 'true');
+    assert.equal(parsed.searchParams.get('departAt'), 'now');
+    assert.equal(parsed.searchParams.has('vehicleWeight'), false);
+    const fixture = road();
+    fixture.legs = [{points:[origin, {latitude:17.71,longitude:83.15}, destination]}];
+    return Response.json({routes:[fixture]});
+  });
+  for (let trial=0; trial<2; trial++) {
+    const [route] = await service.previewLive({origin,destination});
+    assert.equal(route.provider,'tomtom');
+    assert.equal(route.truckProfileCompleteness,'incomplete');
+    assert.deepEqual(route.routeGeometry.coordinates, [[83.0012,17.6952],[83.15,17.71],[83.3006938,17.6939271]]);
+    assert.equal(route.trafficDelayMinutes,15);
+    assert.equal(route.estimatedArrivalTimeIso,'2030-01-01T04:30:00Z');
+  }
+  assert.equal(calls,2);
+});
+
+it("traffic section speeds and delays map only to corresponding deduplicated route points", async () => {
+  const service = routing(async url => {
+    if(new URL(url).pathname.includes("flowSegmentData"))return Response.json({});
+    const query = new URL(url).searchParams;
+    assert.ok(query.getAll('sectionType').includes('traffic'));
+    assert.equal(query.get('maxAlternatives'),'2');
+    const fixture=road();
+    const a={latitude:17.69,longitude:83}, b={latitude:17.69,longitude:83.01}, c={latitude:17.69,longitude:83.02}, d={latitude:17.69,longitude:83.03};
+    fixture.legs=[{points:[a,b]},{points:[b,c,d]}];
+    fixture.sections.push(
+      {sectionType:'TRAFFIC',startPointIndex:0,endPointIndex:1,effectiveSpeedInKmh:36,delayInSeconds:0},
+      {sectionType:'TRAFFIC',startPointIndex:2,endPointIndex:3,effectiveSpeedInKmh:36,delayInSeconds:60},
+      {sectionType:'TRAFFIC',startPointIndex:3,endPointIndex:4,effectiveSpeedInKmh:36},
+      {sectionType:'TRAFFIC',startPointIndex:0,endPointIndex:999,effectiveSpeedInKmh:36,delayInSeconds:10}
+    );
+    return Response.json({routes:[fixture]});
+  });
+  const [r]=await service.previewLive({origin:{latitude:17.69,longitude:83},destination:{latitude:17.69,longitude:83.03}});
+  assert.equal(r.routeGeometry.coordinates.length,4);
+  assert.deepEqual(r.trafficSegments.map(s=>[s.start,s.end]),[[0,1],[1,2],[2,3]]);
+  assert.equal(r.trafficSegments[0].speedRatio,1);
+  assert.ok(r.trafficSegments[1].speedRatio<0.5);
+  assert.equal(r.trafficSegments[2].speedRatio,null);
+});

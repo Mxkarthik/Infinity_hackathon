@@ -29,21 +29,23 @@ async function send(path: string, options: RequestInit) {
   }
   const payload = await res.json().catch(() => null);
   if (!res.ok) {
-    if (payload?.code === 'APPROVAL_REQUIRED' && /^[a-f0-9]{24}$/.test(payload.challenge)) {
-      throw new StrategyTransportError('Local operator approval required. Run from the project root, then retry.',403,payload.challenge);
-    }
-    const message = res.status === 502 || res.status === 503 ?
+    const providerFailure = typeof payload?.code === 'string' && /^(TOMTOM_|NO_ROUTES|ROUTING_BUSY)/.test(payload.code);
+    const message = providerFailure ? 'TomTom route unavailable. Check network access and provider configuration, then retry.' : res.status === 502 || res.status === 503 ?
       'Backend unavailable or at capacity. Check the server on port 4000 and retry.' :
-      res.status === 401 || res.status === 403 ? 'Access denied. Check local session approval and server configuration.' :
+      res.status === 401 || res.status === 403 ? 'Access denied. Check the local session and server configuration.' :
       res.status === 400 ? 'Invalid planning request. Check the shipment, dates and costs.' :
       'Local request failed. Review the inputs and retry.';
-    throw new StrategyTransportError(message,res.status);
+    const detail = typeof payload?.code === 'string' && /^[A-Z_]+$/.test(payload.code) ? ` (${payload.code})` : '';
+    throw new StrategyTransportError(message+detail,res.status);
   }
   return payload;
 }
 
+let sessionRequest: Promise<{csrf:string}> | undefined;
 export async function localRequest(path: string, body?: unknown, key?: string) {
-  const session = await send('/api/demo/session',{method:'POST',headers:{'X-VQ-Session':'local'}});
+  // Concurrent route and simulation requests share the same session handshake.
+  sessionRequest ??= send('/api/demo/session',{method:'POST',headers:{'X-VQ-Session':'local'}}).finally(()=>{sessionRequest=undefined;});
+  const session = await sessionRequest;
   if (typeof session?.csrf !== 'string') throw new StrategyTransportError('Invalid demo session.',403);
   const headers: Record<string,string> = {'X-VQ-CSRF':session.csrf};
   if (body !== undefined && !(body instanceof FormData)) headers['Content-Type'] = 'application/json';

@@ -57,12 +57,13 @@ function explain(row, action) {
     const line = c.financialEvaluation?.linesPaise[name];
     if (line?.coveredBy) return "covered by the spot quote";
     if (line === "not_applicable") return "not applicable";
+    if (typeof line==="number") return "₹"+line/100;
     return breakdown[name+"Inr"] == null ? "unknown" : "₹" + breakdown[name+"Inr"];
   }
   switch (action.intent) {
-    case "expenses": return "Fuel " + expense("fuel") + ". Toll " + expense("toll") + ".";
+    case "expenses": return c.tripEstimate ? "Estimated round-trip expense ₹"+c.modeledExpenditureInr+". Fuel "+expense("fuel")+", traffic fuel "+expense("trafficFuel")+", toll "+expense("toll")+", driver "+expense("driver")+", handling "+expense("handling")+", maintenance "+expense("maintenance")+", lease "+expense("lease")+", spot hire "+expense("spotQuotation")+", expected empty return "+expense("emptyReturn")+", expected loaded return "+expense("loadedReturn")+", delay penalties "+expense("delayPenalty")+". Scenario assumptions only; not dispatch-ready." : "Fuel " + expense("fuel") + ". Toll " + expense("toll") + ".";
     case "contribution": return "Estimated transportation contribution is ₹" + c.estimatedContributionInr +
-      ". This excludes committed costs and is not net business profit.";
+      (c.tripEstimate ? ". This includes modeled round-trip costs and expected return revenue, not verified net business profit or dispatch authorization." : ". This excludes committed costs and is not net business profit.");
     case "route": return c.distanceKm + " km with an estimated travel time of " + c.travelDurationMinutes + " minutes.";
     case "check_duration": return "The selected plan takes " + c.completionDurationMinutes +
       " minutes including handling. It " + (c.completionDurationMinutes <= action.minutes ? "meets" : "exceeds") +

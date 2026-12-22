@@ -118,6 +118,7 @@ const PlanningRequestSchema = z.strictObject({
   objective: z.literal("minimize_incremental_cost"),
   metadata: z.strictObject({
     createdAtIso: timestamp,
+    planningMode: z.literal("estimated").optional(),
     source: z.enum(["manual", "voice_confirmed"]),
     dataSourceLabel: text,
     isSyntheticData: z.boolean(),

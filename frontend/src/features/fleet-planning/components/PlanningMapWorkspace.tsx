@@ -24,6 +24,7 @@ import type {
   RoutingFetchResult,
   SimulatedStrategy,
 } from '@/types/optimization.types';
+import { envConfig } from '@/config';
 import { cn, formatCurrencyInr } from '@/utils';
 import { computeEcoImpactMetrics } from '../ecoImpact';
 import {
@@ -37,6 +38,7 @@ import { applyFleetPlanningBasemapStyle } from '../visualization/fleetPlanningSt
 import {
   classifyAndDeduplicateRoutes,
   mountRouteTrackLayers,
+  trafficFeatures, TRAFFIC_COLORS,
 } from '../visualization/RouteTrackLayers';
 import { EcoImpactPopup } from './EcoImpactPopup';
 import { PlanningMapToolbar } from './PlanningMapToolbar';
@@ -151,6 +153,7 @@ export interface PlanningMapWorkspaceProps {
   focusTarget: MapFocusTarget | null;
   pickingTarget: 'origin' | 'destination' | null;
   hasSimulation: boolean;
+  liveTraffic?: boolean;
   isAssistantVisible: boolean;
   onToggleLayer: (key: keyof MapLayerVisibility) => void;
   onSelectOsrmRouteId: (routeId: string) => void;
@@ -187,6 +190,7 @@ export function PlanningMapWorkspace({
   focusTarget,
   pickingTarget,
   hasSimulation,
+  liveTraffic = false,
   isAssistantVisible,
   onToggleLayer,
   onSelectOsrmRouteId,
@@ -261,6 +265,8 @@ export function PlanningMapWorkspace({
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+  const [trafficClock,setTrafficClock]=useState(Date.now);
+  useEffect(()=>{const timer=window.setInterval(()=>setTrafficClock(Date.now()),15000);return ()=>window.clearInterval(timer);},[]);
 
   const layerVisRef = useRef(layerVisibility);
   useEffect(() => {
@@ -281,11 +287,10 @@ export function PlanningMapWorkspace({
     [shipment.destinationCoordinates],
   );
 
-  const activeDistanceKm = resolveActiveDistanceKm(
-    recommendedStrategy,
-    routingResult,
-    selectedOsrmRouteId,
-  );
+  const primaryRoad=routingResult?.routes.find(r=>r.routeId===selectedOsrmRouteId) ?? routingResult?.routes[0];
+  const activeDistanceKm = primaryRoad?.distanceKm ?? resolveActiveDistanceKm(recommendedStrategy,routingResult,selectedOsrmRouteId);
+  const trafficExpired=!(Date.parse(primaryRoad?.trafficExpiresAtIso ?? '')>trafficClock);
+  const trafficAvailable=Boolean(primaryRoad && !trafficExpired && trafficFeatures(primaryRoad,trafficClock,envConfig.trafficThresholds).features.some(f=>f.properties?.color!==TRAFFIC_COLORS.gray));
 
   // Refit map cleanly on initial load, when Assistant opens/closes, or when simulation route arrives
   const prevAssistantRef = useRef(isAssistantVisible);
@@ -306,7 +311,7 @@ export function PlanningMapWorkspace({
     if (
       !needsInitialFrame &&
       !assistantChanged &&
-      !(hasSimulation && routingResult?.status === 'available')
+      routingResult?.status !== 'available'
     ) {
       return;
     }
@@ -367,8 +372,9 @@ export function PlanningMapWorkspace({
       routingResult,
       selectedRouteId: selectedOsrmRouteId,
       highlightedRouteId: highlightedOsrmRouteId,
-      visible: layerVisibility.routes && hasSimulation,
+      visible: layerVisibility.routes && routingResult?.status === 'available',
       mapTheme: mapCtx.mapTheme,
+      trafficThresholds:envConfig.trafficThresholds,
       onSelectAltRoute: onSelectOsrmRouteId,
     });
     if (map.getLayer('fp-fleet-3d-assets')) {
@@ -386,6 +392,7 @@ export function PlanningMapWorkspace({
     layerVisibility.routes,
     hasSimulation,
     onSelectOsrmRouteId,
+    trafficExpired,
   ]);
 
   // Mount unified Three.js stationary 3D Fleet AI trucks + port crane/depot terminal
@@ -478,7 +485,6 @@ export function PlanningMapWorkspace({
     // Anchor route callout badge directly onto the real OSRM geometry midpoint
     if (
       layerVisibility.routes &&
-      hasSimulation &&
       routingResult?.status === 'available' &&
       routingResult.routes.length > 0
     ) {
@@ -494,7 +500,7 @@ export function PlanningMapWorkspace({
           const isPreviewingAlt =
             Boolean(inspectedStrategy) &&
             inspectedStrategy?.strategyId !== recommendedStrategy?.strategyId;
-          const activeStrat = isPreviewingAlt ? inspectedStrategy : recommendedStrategy;
+          const activeStrat = (isPreviewingAlt ? inspectedStrategy : recommendedStrategy);
           const distLabel = activeStrat
             ? `${activeStrat.distanceKm} km`
             : `${item.route.distanceKm} km`;
@@ -503,9 +509,7 @@ export function PlanningMapWorkspace({
             : `${item.route.durationMinutes} min`;
           const prefix = candidateLabel
             ? candidateLabel
-            : item.isAlsoShortest
-              ? 'Shortest & Optimized'
-              : 'Optimized';
+            : item.route.isRecommended ? 'Recommended' : 'Selected route';
           const calloutText =
             isPreviewingAlt && activeStrat
               ? `Preview · ${activeStrat.label.split(' — ')[0]} · ${distLabel} · ${durLabel} · ${formatCurrencyInr(activeStrat.modeledExpenditureInr)}`
@@ -552,22 +556,7 @@ export function PlanningMapWorkspace({
               .setLngLat([mid[0], mid[1]])
               .addTo(map),
           );
-        } else {
-          const rolePrefix =
-            item.role === 'shortest'
-              ? 'Shortest'
-              : item.role === 'longer_distance'
-                ? 'Longer route'
-                : 'Alternative';
-          const altEl = createRouteCalloutElement(
-            `${rolePrefix} · ${item.route.distanceKm} km · ${item.route.durationMinutes} min`,
-            'alternative',
-          );
-          markers.push(
-            new Marker({ element: altEl, anchor: 'top', offset: [0, 12] })
-              .setLngLat([mid[0], mid[1]])
-              .addTo(map),
-          );
+
         }
       }
     }
@@ -591,6 +580,7 @@ export function PlanningMapWorkspace({
     recommendedStrategy,
     inspectedStrategy,
     ecoMetrics,
+    candidateLabel,
   ]);
 
   const handleZoomIn = useCallback(() => {
@@ -664,7 +654,7 @@ export function PlanningMapWorkspace({
           </span>
           <span className="inline-flex items-center gap-1">
             <Clock className="h-3.5 w-3.5 text-[#087568]" aria-hidden="true" />
-            {candidateLabel && recommendedStrategy && <>{recommendedStrategy.travelDurationMinutes} min travel · </>}
+            {primaryRoad && <>{Math.round(primaryRoad.durationMinutes)} min travel · </>}
             Allowance: {deliveryAllowanceMinutes} min
           </span>
           {routingStatus === 'loading' ? (
@@ -673,13 +663,32 @@ export function PlanningMapWorkspace({
               Fetching road route…
             </span>
           ) : null}
-          {hasSimulation && routingResult && routingResult.status !== 'available' ? (
+          {routingResult && (routingResult.status !== 'available' || routingStatus==='error') ? (
             <span className="inline-flex items-center gap-1 text-[#b45309]">
               <AlertCircle className="h-3 w-3" aria-hidden="true" />
-              Road geometry unavailable
+              {routingResult.message ?? 'Road geometry unavailable'}
             </span>
           ) : null}
+          {liveTraffic && primaryRoad && (!recommendedStrategy || recommendedStrategy.tripEstimate) && <span>Truck clearance unverified</span>}
+          {liveTraffic && primaryRoad && <span className="font-semibold" title="Time-dependent ETA; segment-level prediction unavailable.">{trafficAvailable ? 'TomTom observed flow · matched sections only' : 'Traffic data unavailable for route'+(primaryRoad.flowStatus ? ' · '+primaryRoad.flowStatus.toLowerCase().replaceAll('_',' ') : '')}</span>}
+          {liveTraffic && primaryRoad && <span>Segment predictions unavailable</span>}
+          {liveTraffic && primaryRoad?.estimatedArrivalTimeIso && <span>ETA: {new Date(primaryRoad.estimatedArrivalTimeIso).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})}</span>}
+
         </div>
+        {routingResult?.status==='available' && routingResult.routes.length>0 && (
+          <div className="pointer-events-auto mt-2 flex flex-wrap gap-1.5" aria-label="Available routes">
+            {routingResult.routes.map((road,i)=>{
+              const selected=road.routeId===primaryRoad?.routeId;
+              return <button type="button" key={road.routeId} aria-pressed={selected} onClick={()=>onSelectOsrmRouteId(road.routeId)}
+                className={cn('rounded-lg border px-2.5 py-1.5 text-left text-[11px] leading-tight transition-colors',
+                  selected?'border-teal-500 bg-teal-50 text-teal-900':isDark?'border-slate-600 bg-slate-800 text-slate-100':'border-slate-200 bg-white/90 text-slate-600')}>
+                <span className="block font-bold">{road.isRecommended?'Recommended': i===0 && !routingResult.routes.some(r=>r.isRecommended)?'Route preview':i===0?'Route 1': 'Alternative '+i}{selected?' · Selected':''}</span>
+                <span>{Math.round(road.distanceKm*10)/10} km · {Math.round(road.durationMinutes)} min</span>
+                <span className="block">{road.trafficDelayMinutes==null?'Delay unavailable':Math.round(road.trafficDelayMinutes)+' min delay'+(recommendedStrategy?' (simulation)':'')} · {road.estimatedCostInr==null?'Cost unavailable':formatCurrencyInr(road.estimatedCostInr)}</span>
+              </button>;
+            })}
+          </div>
+        )}
       </div>
 
       {/* Explicit 3D failure disclosure — never silently hides errors behind ordinary dots */}
@@ -740,23 +749,14 @@ export function PlanningMapWorkspace({
             : 'fleet-planning-glass text-[#10242d]',
         )}
       >
-        {candidateLabel === undefined || routingResult?.status === 'available' ? (
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-1 w-3.5 rounded-full bg-[#078675]" aria-hidden="true" />
-            {candidateLabel ?? 'Recommended'}
-          </span>
-        ) : null}
-        {candidateLabel === undefined &&
-        routingResult?.status === 'available' &&
-        routingResult.routes.length > 1 ? (
-          <span className="inline-flex items-center gap-1.5">
-            <span
-              className="inline-block h-0.5 w-3.5 border-t-2 border-dotted border-[#64748B]"
-              aria-hidden="true"
-            />
-            Alternative
-          </span>
-        ) : null}
+        {liveTraffic && routingResult?.status==='available' && <>
+          <span className="inline-flex items-center gap-1"><span className="h-1.5 w-3 rounded-full bg-[#16A34A]"/>≥{Math.round(envConfig.trafficThresholds.green*100)}%</span>
+          <span className="inline-flex items-center gap-1"><span className="h-1.5 w-3 rounded-full bg-[#EAB308]"/>{Math.round(envConfig.trafficThresholds.yellow*100)}–{Math.round(envConfig.trafficThresholds.green*100)-1}%</span>
+          <span className="inline-flex items-center gap-1"><span className="h-1.5 w-3 rounded-full bg-[#DC2626]"/>Below {Math.round(envConfig.trafficThresholds.yellow*100)}%</span>
+          <span className="inline-flex items-center gap-1"><span className="h-1.5 w-3 rounded-full bg-[#94A3B8]"/>No data</span>
+        </>}
+        {routingResult?.status==='available' && routingResult.routes.length>1 &&
+          <span className="inline-flex items-center gap-1"><span className="w-3 border-t-2 border-dotted border-slate-500"/>Alternative</span>}
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded-full bg-[#EA580C]" aria-hidden="true" />
           Fleet 3D (static)
