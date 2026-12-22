@@ -1,7 +1,10 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { ensureMapLibreWorkerConfigured } from '@/components/map/map.worker';
 import '@/styles/global.css';
 import App from './App';
+
+ensureMapLibreWorkerConfigured();
 
 const rootElement = document.getElementById('root');
 

@@ -1,6 +1,6 @@
 /**
- * Shared domain interfaces for future backend integration.
- * No business calculations or fabricated recommendations live in the frontend.
+ * Shared domain interfaces for freight, fleet, demand, and future optimization modules.
+ * No business calculations or fabricated optimization recommendations live here.
  */
 
 export type CorridorHub = 'Anakapalli' | 'Visakhapatnam' | 'Hyderabad';
@@ -8,6 +8,17 @@ export type CorridorHub = 'Anakapalli' | 'Visakhapatnam' | 'Hyderabad';
 export type VehicleOwnershipType = 'leased' | 'spot';
 
 export type DataSourceMode = 'mock' | 'api';
+
+export type FreightAvailabilityStatus =
+  | 'confirmed'
+  | 'available'
+  | 'unconfirmed'
+  | 'unavailable';
+
+export type FreightVerificationStatus =
+  | 'verified_demo'
+  | 'pending_verification'
+  | 'unverified';
 
 export interface GeoCoordinates {
   latitude: number;
@@ -17,15 +28,38 @@ export interface GeoCoordinates {
 export interface FreightOpportunity {
   id: string;
   origin: CorridorHub | string;
+  originCoordinates: GeoCoordinates;
   destination: CorridorHub | string;
-  cargoType: string;
-  weightTons: number;
-  quotedRevenue: number;
+  destinationCoordinates: GeoCoordinates;
+  cargoCategory: string;
+  /** Authoritative cargo weight in kilograms */
+  weightKg: number;
+  /** Quoted freight revenue in INR */
+  quotedRevenueInr: number;
   currency: string;
   pickupWindowStart: string;
+  pickupWindowEnd: string;
   deliveryDeadline: string;
-  confidenceScore?: number;
-  status: 'available' | 'reserved' | 'fulfilled' | 'expired';
+  deliveryAllowanceMinutes: number;
+  requiredVehicleType: string;
+  availabilityStatus: FreightAvailabilityStatus;
+  verificationStatus: FreightVerificationStatus;
+  dataSource: string;
+  timestamp: string;
+  isSynthetic: boolean;
+  /** Optional annotation for key hackathon demo records */
+  demoTag?: string;
+}
+
+export interface RegionalDemandRecord {
+  region: CorridorHub;
+  center: GeoCoordinates;
+  /** Derived or validated confirmed cargo weight in kilograms */
+  confirmedCargoKg: number;
+  /** Synthetic regional demand placeholder — not an ML model output */
+  forecastDemandKg: number;
+  isSynthetic: boolean;
+  forecastLabel: string;
 }
 
 export interface FleetVehicle {

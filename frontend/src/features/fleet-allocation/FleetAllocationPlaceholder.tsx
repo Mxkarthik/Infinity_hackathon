@@ -6,22 +6,64 @@ import {
   Truck,
 } from 'lucide-react';
 import { Badge, Button, Card } from '@/components/ui';
-import { PLACEHOLDER_VALUE } from '@/utils';
+import type { FreightOpportunity } from '@/types';
+import {
+  formatCurrencyInr,
+  formatWeightTonnes,
+  PLACEHOLDER_VALUE,
+} from '@/utils';
 
-const planningParameterSlots = [
-  { label: 'Origin hub', icon: MapPin },
-  { label: 'Destination hub', icon: MapPin },
-  { label: 'Cargo volume', icon: Package },
-  { label: 'Assigned vehicle capacity', icon: Truck },
-  { label: 'Quoted freight revenue', icon: IndianRupee },
-  { label: 'Delivery window', icon: Clock },
-] as const;
+export interface FleetAllocationPlaceholderProps {
+  selectedShipment?: FreightOpportunity | null;
+}
 
 /**
- * Tall left-hand fleet planning parameter sidebar inspired by the dashboard layout.
- * Strictly a structural placeholder with disabled simulation action in Phase 01.
+ * Left-hand fleet planning parameter sidebar.
+ * Displays read-only shipment fields when a freight opportunity has been selected
+ * via "Plan This Shipment". Actual fleet assignment & optimization arrive in Phase 03.
  */
-export function FleetAllocationPlaceholder() {
+export function FleetAllocationPlaceholder({
+  selectedShipment = null,
+}: FleetAllocationPlaceholderProps) {
+  const planningParameterSlots = [
+    {
+      label: 'Origin hub',
+      icon: MapPin,
+      value: selectedShipment?.origin ?? null,
+    },
+    {
+      label: 'Destination hub',
+      icon: MapPin,
+      value: selectedShipment?.destination ?? null,
+    },
+    {
+      label: 'Cargo volume',
+      icon: Package,
+      value: selectedShipment
+        ? `${formatWeightTonnes(selectedShipment.weightKg)} (${selectedShipment.cargoCategory})`
+        : null,
+    },
+    {
+      label: 'Required vehicle capacity',
+      icon: Truck,
+      value: selectedShipment?.requiredVehicleType ?? null,
+    },
+    {
+      label: 'Quoted freight revenue',
+      icon: IndianRupee,
+      value: selectedShipment
+        ? formatCurrencyInr(selectedShipment.quotedRevenueInr, selectedShipment.currency)
+        : null,
+    },
+    {
+      label: 'Initial delivery allowance',
+      icon: Clock,
+      value: selectedShipment
+        ? `${selectedShipment.deliveryAllowanceMinutes} min`
+        : null,
+    },
+  ] as const;
+
   return (
     <Card className="flex h-full flex-col overflow-hidden">
       <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-5 py-3.5">
@@ -29,26 +71,36 @@ export function FleetAllocationPlaceholder() {
           <h2 className="text-sm font-semibold text-[var(--text-primary)]">
             Fleet planning
           </h2>
-          <p className="text-xs text-[var(--text-muted)]">Trip input parameters</p>
+          <p className="text-xs text-[var(--text-muted)]">
+            {selectedShipment ? `Pre-filled: ${selectedShipment.id}` : 'Trip input parameters'}
+          </p>
         </div>
-        <Badge variant="neutral">Slot</Badge>
+        <Badge variant={selectedShipment ? 'brand' : 'neutral'}>
+          {selectedShipment ? 'Read-only' : 'Slot'}
+        </Badge>
       </div>
 
       <div className="flex flex-1 flex-col justify-between p-5">
-        <ul className="space-y-3" aria-label="Future trip planning parameters">
-          {planningParameterSlots.map(({ label, icon: Icon }) => (
+        <ul className="space-y-3" aria-label="Trip planning parameters">
+          {planningParameterSlots.map(({ label, icon: Icon, value }) => (
             <li
               key={label}
               className="flex items-start gap-3 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--surface-subtle)] px-3 py-2.5"
             >
               <Icon
-                className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-slate-400)]"
+                className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-teal-700)]"
                 aria-hidden="true"
               />
               <div className="min-w-0 flex-1 leading-tight">
                 <p className="text-[11px] font-medium text-[var(--text-muted)]">{label}</p>
-                <p className="mt-1 text-sm font-semibold text-[var(--text-subtle)]">
-                  {PLACEHOLDER_VALUE}
+                <p
+                  className={
+                    value
+                      ? 'mt-1 text-sm font-semibold text-[var(--text-primary)]'
+                      : 'mt-1 text-sm font-semibold text-[var(--text-subtle)]'
+                  }
+                >
+                  {value ?? PLACEHOLDER_VALUE}
                 </p>
               </div>
             </li>
@@ -68,7 +120,7 @@ export function FleetAllocationPlaceholder() {
             id="simulate-phase-note"
             className="text-center text-[11px] text-[var(--text-subtle)]"
           >
-            Simulation engine connects in Phase 02
+            Fleet assignment &amp; simulation connect in Phase 03
           </p>
         </div>
       </div>

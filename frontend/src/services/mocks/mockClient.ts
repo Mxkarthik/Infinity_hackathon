@@ -1,7 +1,8 @@
 import type { ApiResponse } from '@/types';
 import type { FreightPlatformService } from '@/services/api/contracts';
+import { MOCK_FREIGHT_OPPORTUNITIES } from './freight.mock';
 
-function createEmptyResponse<T>(data: T): Promise<ApiResponse<T>> {
+function createResponse<T>(data: T): Promise<ApiResponse<T>> {
   return Promise.resolve({
     data,
     meta: {
@@ -12,18 +13,18 @@ function createEmptyResponse<T>(data: T): Promise<ApiResponse<T>> {
 }
 
 /**
- * Phase 01 mock adapter stub.
- * Intentionally returns empty collections instead of fabricating freight,
- * fleet, route, or financial optimization recommendations.
+ * Mock adapter returning deterministic freight records for Phase 02.
+ * Other domain methods remain empty placeholders until their respective phases.
  */
 export function createMockPlatformService(): FreightPlatformService {
   return {
-    getFreightOpportunities: () => createEmptyResponse([]),
-    getFleetVehicles: () => createEmptyResponse([]),
-    getCargoDemand: () => createEmptyResponse([]),
-    getRouteCandidates: () => createEmptyResponse([]),
-    getTransportationStrategies: () => createEmptyResponse([]),
-    getReturnLoadEstimates: () => createEmptyResponse([]),
-    getDecisionRevisions: () => createEmptyResponse([]),
+    getFreightOpportunities: () =>
+      createResponse(MOCK_FREIGHT_OPPORTUNITIES.map((item) => ({ ...item }))),
+    getFleetVehicles: () => createResponse([]),
+    getCargoDemand: () => createResponse([]),
+    getRouteCandidates: () => createResponse([]),
+    getTransportationStrategies: () => createResponse([]),
+    getReturnLoadEstimates: () => createResponse([]),
+    getDecisionRevisions: () => createResponse([]),
   };
 }

@@ -2,3 +2,24 @@ export {
   FreightDemandIndicatorStrip,
   FreightDemandPlaceholder,
 } from './FreightDemandPlaceholder';
+export {
+  FreightDemandPanel,
+  type FreightDemandPanelProps,
+} from './components/FreightDemandPanel';
+export {
+  FreightDetailsCard,
+  type FreightDetailsCardProps,
+} from './components/FreightDetailsCard';
+export {
+  FreightFilters,
+  type FreightFiltersProps,
+} from './components/FreightFilters';
+export {
+  FreightKpiStrip,
+  type FreightKpiStripProps,
+} from './components/FreightKpiStrip';
+export {
+  RegionalDemandSummary,
+  type RegionalDemandSummaryProps,
+} from './components/RegionalDemandSummary';
+export { useFreightData } from './hooks/useFreightData';

@@ -1,7 +1,8 @@
-import { Menu, Phone } from 'lucide-react';
+import { MapPin, Menu, Phone } from 'lucide-react';
 import { appConfig } from '@/config';
+import { REGION_DEFINITIONS, type MapRegionId } from '@/components/map';
 import { Badge, Button } from '@/components/ui';
-import { useAppStore } from '@/stores';
+import { useAppStore, useFreightStore } from '@/stores';
 import { cn } from '@/utils';
 
 export interface HeaderProps {
@@ -12,6 +13,9 @@ export function Header({ pageTitle }: HeaderProps) {
   const isSidebarCollapsed = useAppStore((state) => state.isSidebarCollapsed);
   const dataMode = useAppStore((state) => state.dataMode);
   const setMobileNavOpen = useAppStore((state) => state.setMobileNavOpen);
+
+  const selectedRegion = useFreightStore((state) => state.selectedRegion);
+  const setSelectedRegion = useFreightStore((state) => state.setSelectedRegion);
 
   const isDemoMode = dataMode === 'mock';
 
@@ -54,7 +58,7 @@ export function Header({ pageTitle }: HeaderProps) {
 
       {/* Main header content */}
       <div className="flex min-w-0 flex-1 items-center justify-between gap-3 px-4 sm:px-6">
-        <div className="flex min-w-0 items-center gap-3">
+        <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
           <h1 className="truncate text-base font-semibold tracking-tight text-[var(--text-primary)] sm:text-lg">
             {pageTitle}
           </h1>
@@ -69,18 +73,36 @@ export function Header({ pageTitle }: HeaderProps) {
           )}
         </div>
 
-        <div className="flex shrink-0 items-center gap-2.5 sm:gap-3">
+        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+          {/* Header region selector synced with shared freight store */}
+          <label className="hidden items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--surface-subtle)] px-2.5 py-1 text-xs md:flex">
+            <MapPin className="h-3.5 w-3.5 shrink-0 text-[var(--color-teal-700)]" aria-hidden="true" />
+            <span className="sr-only">Active region</span>
+            <select
+              aria-label="Select corridor region"
+              value={selectedRegion}
+              onChange={(e) => setSelectedRegion(e.target.value as MapRegionId)}
+              className="bg-transparent text-xs font-medium text-[var(--text-primary)] focus:outline-none"
+            >
+              {REGION_DEFINITIONS.map((region) => (
+                <option key={region.id} value={region.id}>
+                  {region.label}
+                </option>
+              ))}
+            </select>
+          </label>
+
           <Button
             variant="primary"
             size="sm"
             disabled
-            aria-label="Call AI Advisor (upcoming feature, unavailable in Phase 01)"
+            aria-label="Call AI Advisor (upcoming feature, unavailable in Phase 02)"
             title="Voice AI Advisor is scheduled for a future phase"
             className="gap-1.5"
           >
             <Phone className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span className="hidden sm:inline">AI Advisor</span>
-            <span className="hidden rounded bg-white/20 px-1.5 py-0.5 text-[10px] font-medium md:inline">
+            <span className="hidden rounded bg-white/20 px-1.5 py-0.5 text-[10px] font-medium lg:inline">
               Soon
             </span>
           </Button>
@@ -96,7 +118,7 @@ export function Header({ pageTitle }: HeaderProps) {
             >
               {appConfig.userPlaceholder.initials}
             </div>
-            <div className="hidden leading-tight md:block">
+            <div className="hidden leading-tight xl:block">
               <p className="text-xs font-semibold text-[var(--text-primary)]">
                 {appConfig.userPlaceholder.displayName}
               </p>
