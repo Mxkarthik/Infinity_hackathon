@@ -1,6 +1,8 @@
-import { NavLink, useLocation } from 'react-router-dom';
+import { LogOut } from 'lucide-react';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { appConfig, isNavItemActive, navigationItems } from '@/config';
 import { BrandLogo } from '@/components/ui';
+import { useAuthStore } from '@/stores';
 import { cn } from '@/utils';
 
 const SHORT_LABELS: Record<string, string> = {
@@ -16,18 +18,23 @@ const SHORT_LABELS: Record<string, string> = {
  * - Fixed at top: 16px, centered, constant dimensions throughout scrolling
  * - Content visibly moves & blurs behind rgba(255,255,255,0.44) + blur(24px)
  * - Contains ONLY: compact Fleet AI brand icon | Overview | Freight Demand | Fleet Planning | Fleet Dispatch
- * - Separate subtle top-left brand wordmark and top-right Fleet Owner chip
- * - Permanent AI Advisor header trigger removed so Fleet Assistant appears strictly
- *   post-simulation inside /fleet-planning.
+ * - Separate subtle top-left brand wordmark and top-right Fleet Owner chip + Logout
  */
 export function Header() {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const logout = useAuthStore((state) => state.logout);
+
+  const handleLogout = () => {
+    logout();
+    navigate('/', { replace: true });
+  };
 
   return (
     <>
       {/* Separate floating top-left Fleet AI wordmark (desktop lg+ only; no header bar behind it) */}
       <NavLink
-        to="/"
+        to="/dashboard"
         title={`${appConfig.name} — ${appConfig.tagline}`}
         className="fixed top-[26px] left-6 z-[950] hidden items-center rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0f766e] lg:inline-flex"
       >
@@ -40,7 +47,7 @@ export function Header() {
         className="fleet-floating-nav"
       >
         <NavLink
-          to="/"
+          to="/dashboard"
           title={`${appConfig.name} — ${appConfig.tagline}`}
           aria-label="Fleet AI home"
           className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0f766e]"
@@ -60,7 +67,7 @@ export function Header() {
             <NavLink
               key={item.id}
               to={item.path}
-              end={item.path === '/'}
+              end={item.path === '/dashboard'}
               aria-current={active ? 'page' : undefined}
               className={cn(
                 'fleet-nav-item h-9 px-2.5 text-[12px] sm:h-10 sm:px-4 sm:text-[13.5px]',
@@ -73,9 +80,20 @@ export function Header() {
             </NavLink>
           );
         })}
+
+        {/* Mobile logout button */}
+        <button
+          type="button"
+          onClick={handleLogout}
+          aria-label="Log out"
+          title="Log out"
+          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#475569] transition-colors hover:bg-[#0f172a]/5 hover:text-[#0f172a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0f766e] lg:hidden"
+        >
+          <LogOut className="h-4 w-4" aria-hidden="true" />
+        </button>
       </nav>
 
-      {/* Separate floating top-right Owner Profile */}
+      {/* Separate floating top-right Owner Profile & Logout */}
       <div className="fixed top-[20px] right-6 z-[950] hidden items-center gap-2 lg:flex">
         <div
           className="fleet-float-chip flex h-10 items-center gap-2 rounded-full py-1 pr-3 pl-1.5"
@@ -96,6 +114,17 @@ export function Header() {
             </p>
           </div>
         </div>
+
+        <button
+          type="button"
+          onClick={handleLogout}
+          aria-label="Log out"
+          title="Log out"
+          className="fleet-float-chip inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-[12px] font-medium text-[#475569] transition-colors hover:text-[#0f172a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0f766e]"
+        >
+          <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+          <span className="hidden xl:inline">Log out</span>
+        </button>
       </div>
     </>
   );

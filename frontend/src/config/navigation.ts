@@ -4,7 +4,7 @@ export const navigationItems: readonly NavItemConfig[] = [
   {
     id: 'overview',
     label: 'Overview',
-    path: '/',
+    path: '/dashboard',
     pageTitle: 'Operations overview',
     pageSubtitle: 'Unified workspace for corridor demand, fleet allocation, and financial outcomes',
     iconName: 'home',
@@ -41,7 +41,7 @@ export function isNavItemActive(
 ): boolean {
   const clean = pathname.split('?')[0]?.split('#')[0] ?? pathname;
   if (itemId === 'overview') {
-    return clean === '/';
+    return clean === '/dashboard' || clean === '/dashboard/';
   }
   if (itemId === 'fleet-planning') {
     return (

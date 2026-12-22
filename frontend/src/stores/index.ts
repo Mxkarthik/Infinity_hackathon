@@ -36,3 +36,4 @@ export {
   type DispatchStoreState,
 } from './dispatch.store';
 export { useVoiceStore, type VoiceStoreState } from './voice.store';
+export { useAuthStore, type AuthStoreState, type DemoSession } from './auth.store';
