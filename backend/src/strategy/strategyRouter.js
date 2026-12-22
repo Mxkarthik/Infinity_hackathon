@@ -5,7 +5,7 @@ const { StrategyError } = require("./strategyRepository");
 
 const digest = value => createHash("sha256").update(value).digest();
 
-function createStrategyRouter(service, token = process.env.STRATEGY_DEMO_TOKEN) {
+function createStrategyRouter(service, token = process.env.STRATEGY_DEMO_TOKEN, voiceRouter) {
   const router = express.Router();
   // One controlled local owner. Never trust forwarded addresses or a body owner ID.
   router.use((req,res,next) => {
@@ -19,6 +19,7 @@ function createStrategyRouter(service, token = process.env.STRATEGY_DEMO_TOKEN) 
     res.locals.owner = digest(token).toString("hex");
     next();
   });
+  if (voiceRouter) router.use("/:id/voice", voiceRouter);
   router.post("/", async (req,res) => res.status(201).json(
     await service.create(res.locals.owner,req.get("Idempotency-Key"),req.body)));
   router.get("/:id", async (req,res) => res.json(await service.latest(res.locals.owner,req.params.id)));

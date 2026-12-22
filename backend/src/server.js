@@ -18,6 +18,8 @@ const { createDemandRouter } = require("./demand/demandRouter");
 const { createStrategyService } = require("./strategy/strategyService");
 const { createStrategyRouter } = require("./strategy/strategyRouter");
 
+const { createVoiceOptimizationRouter } = require("./integration/voiceOptimization/voiceOptimizationRouter");
+
 function parseAllowedOrigins() {
   const raw = process.env.ALLOWED_ORIGINS;
   if (!raw || !raw.trim()) return true; // Permissive default for local hackathon dev
@@ -50,7 +52,6 @@ function createApp(deps = {}) {
     resolveFleetEvidence: deps.resolveFleetEvidence ?? (deps.fleetEvidence ? () => deps.fleetEvidence : undefined),
     now: deps.now,
   });
-  app.use("/api/v1/strategies", createStrategyRouter(strategies, deps.strategyDemoToken));
 
   const demand = deps.demandService || createDemandService({ records: deps.demandRecords, now: deps.now });
   app.use("/api/v1/demand", createDemandRouter(demand));
@@ -69,6 +70,12 @@ function createApp(deps = {}) {
       routingEngine,
       logger: deps.logger || console,
     });
+
+  const strategyVoice = createVoiceOptimizationRouter({
+    strategies, demand, sarvamClient, finalizeResponse: orchestrator.finalizeResponse,
+    interpreter: deps.strategyInterpreter, now: deps.now, pendingTtlMs: deps.strategyPendingTtlMs,
+  });
+  app.use("/api/v1/strategies", createStrategyRouter(strategies, deps.strategyDemoToken, strategyVoice));
 
   app.get("/health", (_req, res) => {
     res.json({ status: "ok" });
