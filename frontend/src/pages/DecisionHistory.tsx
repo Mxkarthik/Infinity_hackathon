@@ -1,3 +1,8 @@
+import { useState, useEffect } from 'react';
+import { useStrategyStore } from '@/stores/strategy.store';
+import { getRevisions } from '@/services/api/strategy.api';
+import { envConfig } from '@/config';
+import type { StrategyRevision } from '@/types/strategy.types';
 import { Link } from 'react-router-dom';
 import { ArrowRight, CheckCircle2, History } from 'lucide-react';
 import { Badge, Button, Card, EmptyState, PlaceholderPanel, WorkflowPipelineBanner } from '@/components/ui';
@@ -6,6 +11,35 @@ import { useDispatchStore, useSimulationStore } from '@/stores';
 import { formatCurrencyInr, formatDateTimeShort } from '@/utils';
 
 export function DecisionHistory() {
+  const active = useStrategyStore(s=>s.active);
+  return envConfig.strategyExecution === 'backend' ? <ServerHistory key={active?.strategyId} active={active}/> : <LegacyHistory/>;
+}
+
+function ServerHistory({active}:{active:StrategyRevision|null}) {
+  const instructions = useStrategyStore(s=>s.instructions);
+  const [rows,setRows]=useState<StrategyRevision[]>([]);
+  const [error,setError]=useState('');
+  useEffect(()=>{
+    if (!active) return;
+    let current=true;
+    getRevisions(active.strategyId).then(list=>{if(current)setRows(list);})
+      .catch(e=>{if(current)setError(e.message);});
+    return ()=>{current=false;};
+  },[active]);
+  return <section className="space-y-3 text-sm">
+    <Link className="underline" to="/fleet-planning">Fleet Planning</Link>
+    <h2>Decision history · {active?.strategyId ?? 'Run Simulation first'}</h2>
+    {error || (active && !rows.length && 'Loading revisions…')}
+    {rows.map(row=><Card key={row.revision} className="space-y-2 p-4">
+      <strong>Revision {row.revision} · {row.status} · {row.evaluatedAtIso}</strong>
+      <p>{row.provenance.requestLabel} · {instructions[row.revision] ?? row.reason ?? 'Initial simulation'} {Object.entries(row.changes).map(([k,v])=>k+' = '+String(v)).join(', ')}</p>
+      <p>Expenditure {formatCurrencyInr(row.result.recommendedStrategy?.modeledExpenditureInr)} · Estimated contribution {formatCurrencyInr(row.result.recommendedStrategy?.estimatedContributionInr)}</p>
+      <p>{row.result.statusMessage} {row.comparison?.trace.join(' ')}</p>
+    </Card>)}
+  </section>;
+}
+
+function LegacyHistory() {
   const revisions = useSimulationStore((state) => state.revisions);
   const assignments = useDispatchStore((state) => state.assignments);
   const auditEvents = useDispatchStore((state) => state.auditEvents);

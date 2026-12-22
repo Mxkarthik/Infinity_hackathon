@@ -83,3 +83,16 @@ export async function evaluateOptimization(
 
   return Promise.resolve(evaluateSimulationMock(request));
 }
+
+import { localRequest } from './strategy.api';
+import type { Allocation } from '@/types/allocation.types';
+
+export async function allocateConfirmed(requests: PlanningRequest[]): Promise<Allocation> {
+  if (!requests.length || requests.length > 5 || requests.some(r =>
+    r.metadata.dataSourceLabel === 'Synthetic FR-001 replay v1' || !(r.shipment.confirmedCargoKg > 0))) {
+    throw new Error('Choose one to five confirmed shipments outside the synthetic replay.');
+  }
+  return localRequest('/api/v1/optimization/allocate', {requests});
+}
+
+export const allocationReplay = (): Promise<Allocation> => localRequest('/api/demo/allocation');

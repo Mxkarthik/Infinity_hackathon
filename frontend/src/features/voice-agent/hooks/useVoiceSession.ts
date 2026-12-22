@@ -624,6 +624,7 @@ export function useVoiceSession() {
       inFlightRef.current = true;
       lastAudioRef.current = null;
       lastTextRef.current = cleaned;
+      if (useVoiceStore.getState().status === 'connecting') useVoiceStore.getState().transitionStatus('ready');
 
       const generation = useVoiceStore.getState().sessionGeneration;
       const controller = new AbortController();

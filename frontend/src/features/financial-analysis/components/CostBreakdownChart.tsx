@@ -1,3 +1,4 @@
+import { expenseRows } from '@/features/fleet-planning/strategyView';
 import {
   Bar,
   BarChart,
@@ -19,23 +20,8 @@ export interface CostBreakdownChartProps {
 export function CostBreakdownChart({ strategy }: CostBreakdownChartProps) {
   const { costBreakdown } = strategy;
 
-  const data = costBreakdown.isAllInclusiveSpotQuote
-    ? [
-        {
-          name: 'Spot quote',
-          value: costBreakdown.spotQuotationInr ?? 0,
-          color: '#2563eb',
-        },
-      ]
-    : [
-        { name: 'Fuel', value: costBreakdown.fuelInr ?? 0, color: '#0f6b6b' },
-        { name: 'Driver', value: costBreakdown.driverInr ?? 0, color: '#14948f' },
-        { name: 'Handling', value: costBreakdown.handlingInr ?? 0, color: '#334155' },
-        { name: 'Toll', value: costBreakdown.tollInr ?? 0, color: '#d97706' },
-        ...(costBreakdown.otherIncludedInr > 0
-          ? [{ name: 'Maint.', value: costBreakdown.otherIncludedInr, color: '#64748b' }]
-          : []),
-      ];
+  const rows = expenseRows(strategy);
+  const data = rows.filter(row => row.value !== null);
 
   return (
     <Card className="flex h-full flex-col p-4">
@@ -67,12 +53,12 @@ export function CostBreakdownChart({ strategy }: CostBreakdownChartProps) {
             <YAxis
               type="category"
               dataKey="name"
-              width={66}
+              width={90}
               tick={{ fontSize: 11, fill: '#334155' }}
             />
             <Tooltip
               formatter={(value: unknown) => [
-                formatCurrencyInr(typeof value === 'number' ? value : 0),
+                typeof value === 'number' ? formatCurrencyInr(value) : 'Unavailable',
                 'Expenditure',
               ]}
               contentStyle={{ fontSize: 11, borderRadius: 8 }}
@@ -86,6 +72,11 @@ export function CostBreakdownChart({ strategy }: CostBreakdownChartProps) {
         </ResponsiveContainer>
       </div>
 
+      <dl className="mt-2 grid gap-1 text-xs tabular-nums sm:grid-cols-2">
+        {rows.map(row => <div className="flex justify-between gap-2 px-2" key={row.name}>
+          <dt>{row.name}</dt><dd>{row.value === null ? row.note : formatCurrencyInr(row.value)}</dd>
+        </div>)}
+      </dl>
       {costBreakdown.excludedOrUnknownExpenses.length > 0 ? (
         <ul className="mt-2 space-y-0.5 border-t border-[var(--border-subtle)] pt-2 text-[10px] text-[var(--text-muted)]">
           {costBreakdown.excludedOrUnknownExpenses.map((item) => (

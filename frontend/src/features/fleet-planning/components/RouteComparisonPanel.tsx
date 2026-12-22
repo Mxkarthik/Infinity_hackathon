@@ -8,6 +8,7 @@ export interface RouteComparisonPanelProps {
   recommendedStrategyId: string | null;
   selectedPreviewId: string | null;
   approvedStrategyId?: string | null;
+  emptyMessage?: string;
   distinctRouteCount?: number;
   isOutdated?: boolean;
   onSelectPreview: (strategyId: string) => void;
@@ -23,6 +24,7 @@ export function RouteComparisonPanel({
   recommendedStrategyId,
   selectedPreviewId,
   approvedStrategyId = null,
+  emptyMessage,
   distinctRouteCount = 1,
   isOutdated = false,
   onSelectPreview,
@@ -47,14 +49,14 @@ export function RouteComparisonPanel({
           </span>
         ) : (
           <span className="text-[11px] font-medium text-[#647780]">
-            Awaiting simulation
+            {emptyMessage ? 'No eligible route' : 'Awaiting simulation'}
           </span>
         )}
       </div>
 
       {strategies.length === 0 ? (
         <div className="flex flex-1 items-center justify-center rounded-[12px] border border-dashed border-[#cbd5e1]/80 bg-white/40 px-4 py-6 text-center text-xs text-[#647780]">
-          Run Simulation to compare feasible routes, distances, durations, and modeled contribution.
+          {emptyMessage ?? 'Run Simulation to compare feasible routes, distances, durations, and modeled contribution.'}
         </div>
       ) : (
         <div className="overflow-x-auto">
@@ -116,10 +118,12 @@ export function RouteComparisonPanel({
                         )}
                         <div className="min-w-0">
                           <p className="truncate font-semibold text-[#10242d]">
-                            {shortName}
+                            <button type="button" aria-pressed={isPreview}>{s.routeProvider === 'synthetic_replay' ? 'Synthetic · ' : ''}{shortName}</button>
                           </p>
                           <p className="text-[10px] text-[#647780]">
-                            {s.vehicleId} · {s.ownershipType}
+                            {s.vehicleId} · {s.ownershipType} · {s.feasibilityStatus}
+                            <br />{formatCurrencyInr(s.modeledExpenditureInr)} cost
+                            {s.completionDurationMinutes != null && <> · {s.completionDurationMinutes} min total</>}
                           </p>
                         </div>
                       </div>

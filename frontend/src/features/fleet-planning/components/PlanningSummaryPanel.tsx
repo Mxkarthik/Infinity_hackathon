@@ -32,7 +32,7 @@ export function PlanningSummaryPanel({
       accent: 'text-[#10242d]',
     },
     {
-      label: 'Allocated Fleet',
+      label: 'Modeled Fleet',
       value: allocatedFleetCount !== null ? String(allocatedFleetCount) : PLACEHOLDER_VALUE,
       icon: Truck,
       accent: 'text-[#10242d]',
@@ -89,7 +89,7 @@ export function PlanningSummaryPanel({
 
       <p className="mt-2 text-[9.5px] text-[#647780]">
         {utilizationPercent !== null ? `${utilizationPercent}% payload utilization · ` : ''}
-        Modeled contribution excludes fixed lease, maintenance, and taxes (not net profit).
+        Estimated contribution covers incremental costs only. Fixed lease expenditure is separate.
       </p>
     </section>
   );

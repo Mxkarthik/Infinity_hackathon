@@ -503,3 +503,22 @@ export async function synthesizeVoiceSpeech(
   const payload = await parseJsonOrThrow(response);
   return validateVoiceTtsResponse(payload);
 }
+
+import { localRequest } from './strategy.api';
+import type { StrategyTurn } from '@/types/strategy.types';
+
+export function strategyTurn(id:string, sessionId:string, respondWithAudio:boolean,
+  input:string | Blob | {decision:'confirm'|'cancel'}, confirmationId?:string):Promise<StrategyTurn> {
+  const path = '/api/v1/strategies/'+encodeURIComponent(id)+'/voice/';
+  const context = {sessionId,respondWithAudio,confirmationId};
+  if (input instanceof Blob) {
+    const form = new FormData();
+    form.append('sessionId',sessionId);
+    form.append('respondWithAudio',String(respondWithAudio));
+    if (confirmationId) form.append('confirmationId',confirmationId);
+    form.append('audio',input,'recording.'+(input.type.split(';')[0]?.split('/')[1] || 'webm'));
+    return localRequest(path+'turn',form);
+  }
+  return typeof input === 'string' ? localRequest(path+'text',{...context,text:input})
+    : localRequest(path+'confirm',{...context,...input});
+}
