@@ -7,7 +7,7 @@ import type { CorridorHub, FreightOpportunity, GeoCoordinates } from '@/types';
  */
 export const MOCK_DATA_SOURCE_LABEL = 'Synthetic Demo Dataset (local mock)';
 export const DEMAND_FORECAST_DISCLAIMER =
-  'Illustrative demand — ML model integration pending.';
+  'Illustrative regional demand. See Fleet Planning for historical lane forecasts.';
 
 export const DEMO_DATASET_TIMESTAMP = '2026-12-22T09:00:00+05:30';
 

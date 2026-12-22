@@ -1,4 +1,13 @@
+import { ServerComparisonCard } from '@/features/voice-agent/components/OptimizationComparisonCard';
+import { PlanningInsights } from '@/features/fleet-planning/components/PlanningInsights';
+import { candidateRoute, strategyView } from '@/features/fleet-planning/strategyView';
+import { FinancialOverview } from '@/features/financial-analysis/components/FinancialOverview';
+import { FinancialComparison } from '@/features/financial-analysis/components/FinancialComparison';
+import { CostBreakdownChart } from '@/features/financial-analysis/components/CostBreakdownChart';
+import { DecisionExplanationPanel } from '@/features/route-simulation/components/DecisionExplanationPanel';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { envConfig } from '@/config';
+import { useStrategyStore } from '@/stores/strategy.store';
 import { useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -98,14 +107,30 @@ export function FleetPlanning() {
   const rejectProposal = usePlanningStore((s) => s.rejectProposal);
   const prepareSimulationPlan = usePlanningStore((s) => s.prepareSimulationPlan);
 
+  const backend = envConfig.strategyExecution === 'backend';
+  const strategy = useStrategyStore();
+  const replay = usePlanningStore(s => s.replay);
+  const [inspection, setInspection] = useState<{ simulationId: string; id: string }>();
+  const { active, ranked, candidate, outdated } = strategyView(
+    backend ? strategy.active : null, preparedRequest?.requestId,
+    inspection?.simulationId === strategy.active?.result.simulationId ? inspection?.id : undefined,
+  );
+  const route = useMemo(() => candidateRoute(candidate), [candidate]);
+  const inspecting = candidate && candidate !== ranked[0];
+  const routeLabel = candidate ? [
+    candidate.routeProvider === 'synthetic_replay' ? 'Synthetic replay' : candidate.routeProvider,
+    candidate.routeProvider !== 'synthetic_replay' && candidate.isSyntheticMetrics ? 'Synthetic inputs' : null,
+    inspecting ? 'Alternative preview' : 'Recommended',
+  ].filter(Boolean).join(' · ') : undefined;
+  const retry = strategy.pending?.request.requestId === preparedRequest?.requestId && preparedRequest;
   const simStatus = useSimulationStore((s) => s.status);
   const simError = useSimulationStore((s) => s.error);
-  const currentResponse = useSimulationStore((s) => s.currentResponse);
+  const currentResponse = useSimulationStore((s) => backend ? null : s.currentResponse);
   const inspectedStrategyId = useSimulationStore((s) => s.inspectedStrategyId);
   const routingStatus = useSimulationStore((s) => s.routingStatus);
-  const routingResult = useSimulationStore((s) => s.routingResult);
+  const routingResult = useSimulationStore((s) => backend ? null : s.routingResult);
   const selectedOsrmRouteId = useSimulationStore((s) => s.selectedOsrmRouteId);
-  const isOutdated = useSimulationStore((s) => s.isOutdated);
+  const isOutdated = useSimulationStore((s) => backend ? outdated : s.isOutdated);
   const runSimulation = useSimulationStore((s) => s.runSimulation);
   const loadRoadGeometry = useSimulationStore((s) => s.loadRoadGeometry);
   const selectInspectedStrategy = useSimulationStore((s) => s.selectInspectedStrategy);
@@ -211,7 +236,7 @@ export function FleetPlanning() {
 
     if (hydratedShipmentIdRef.current !== preferred.id) {
       hydratedShipmentIdRef.current = preferred.id;
-      hydrateFromFreight(preferred);
+      if (!backend || !usePlanningStore.getState().preparedRequest || preferred.id !== usePlanningStore.getState().shipment.shipmentId) hydrateFromFreight(preferred);
       fitCorridorBounds(preferred.originCoordinates, preferred.destinationCoordinates);
     }
   }, [selectedShipmentFromMap, opportunities, hydrateFromFreight, fitCorridorBounds]);
@@ -252,19 +277,21 @@ export function FleetPlanning() {
     return assessments.find((a) => a.vehicle.id === targetId) ?? null;
   }, [assessments, constraints.hardConstraints.pinnedVehicleId, focusedVehicleId]);
 
-  const allStrategies = useMemo(
+  const mockStrategies = useMemo(
     () => selectAllStrategies(currentResponse),
     [currentResponse],
   );
-  const activeStrategy = useMemo(
+  const mockStrategy = useMemo(
     () => pickInspectedStrategy(currentResponse, inspectedStrategyId),
     [currentResponse, inspectedStrategyId],
   );
-  const recommendedStrategy = currentResponse?.recommendedStrategy ?? null;
+  const allStrategies = backend ? ranked : mockStrategies;
+  const activeStrategy = backend ? candidate : mockStrategy;
+  const recommendedStrategy = backend ? ranked[0] ?? null : currentResponse?.recommendedStrategy ?? null;
 
   const hasValidSimulation =
     simStatus === 'success' && currentResponse?.status === 'success';
-  const showAssistant = isAssistantVisibleForSimulation({
+  const showAssistant = backend ? Boolean(active && !assistantDismissed) : isAssistantVisibleForSimulation({
     simulationStatus: simStatus,
     responseStatus: currentResponse?.status ?? null,
     isDismissed: assistantDismissed,
@@ -274,6 +301,7 @@ export function FleetPlanning() {
   const utilizationItem = useMemo(() => {
     if (activeStrategy) {
       return {
+        utilizationPercent: activeStrategy.capacityUtilizationPercent,
         vehicleId: activeStrategy.vehicleId,
         ownershipType: activeStrategy.ownershipType,
         assignedCargoKg: shipment.confirmedCargoKg,
@@ -284,6 +312,7 @@ export function FleetPlanning() {
             : 'Infeasible assignment',
       };
     }
+    if (backend) return null;
     if (activeVehicleAssessment) {
       return {
         vehicleId: activeVehicleAssessment.vehicle.id,
@@ -297,7 +326,7 @@ export function FleetPlanning() {
       };
     }
     return null;
-  }, [activeStrategy, activeVehicleAssessment, shipment.confirmedCargoKg]);
+  }, [backend, activeStrategy, activeVehicleAssessment, shipment.confirmedCargoKg]);
 
   const freightGeoJson = useMemo(
     () =>
@@ -410,7 +439,7 @@ export function FleetPlanning() {
       return;
     }
 
-    const request = prepareSimulationPlan();
+    const request = (backend && retry) || prepareSimulationPlan();
     if (!request) {
       setToastVisible(false);
       return;
@@ -418,6 +447,12 @@ export function FleetPlanning() {
 
     simRunningRef.current = true;
     try {
+      if (backend) {
+        useSimulationStore.getState().clearSimulation();
+        setAssistantDismissed(false);
+        await strategy.run(request);
+        return;
+      }
       const previousResponse = useSimulationStore.getState().currentResponse;
       const [response] = await Promise.all([
         runSimulation(request, {
@@ -442,6 +477,7 @@ export function FleetPlanning() {
       simRunningRef.current = false;
     }
   }, [
+    backend, retry, strategy,
     simStatus,
     prepareSimulationPlan,
     runSimulation,
@@ -450,12 +486,21 @@ export function FleetPlanning() {
   ]);
 
   const handleFitRoute = useCallback(() => {
+    if (route.bounds) {
+      setFocusTarget({kind: 'bounds', bounds: route.bounds, padding: 72, maxZoom: 14,
+        requestId: focusCounterRef.current++});
+      return;
+    }
     fitCorridorBounds(shipment.originCoordinates, shipment.destinationCoordinates);
-  }, [shipment.originCoordinates, shipment.destinationCoordinates, fitCorridorBounds]);
+  }, [route, shipment.originCoordinates, shipment.destinationCoordinates, fitCorridorBounds]);
+
+  useEffect(() => {
+    if (route.bounds) handleFitRoute();
+  }, [route, handleFitRoute]);
 
   const summaryUtilPercent = activeStrategy
     ? activeStrategy.capacityUtilizationPercent
-    : activeVehicleAssessment && activeVehicleAssessment.vehicle.payloadCapacityKg > 0
+    : !backend && activeVehicleAssessment && activeVehicleAssessment.vehicle.payloadCapacityKg > 0
       ? Math.round(
           (shipment.confirmedCargoKg /
             activeVehicleAssessment.vehicle.payloadCapacityKg) *
@@ -465,6 +510,45 @@ export function FleetPlanning() {
 
   return (
     <div className="flex flex-col gap-3.5">
+      {backend && (
+        <section className="flex flex-wrap items-center gap-3 rounded-xl border border-teal-200 bg-white px-4 py-3 text-sm">
+          <strong>Backend strategy · Synthetic catalog</strong>
+          {shipment.shipmentId === 'FR-001' && (
+            <Button variant="outline" size="sm" disabled={strategy.loading}
+              onClick={() => {
+                const freight = opportunities.find(item => item.id === 'FR-001');
+                if (freight) hydrateFromFreight(freight, !replay);
+              }}>
+              {replay ? 'Exit synthetic replay' : 'Load FR-001 synthetic replay'}
+            </Button>
+          )}
+          {replay && <span>Test clock · 1 Jan 2030 · LT-001 · Synthetic route and costs · No dispatch</span>}
+          <span role="status" className="break-all">
+            {strategy.loading ? 'Creating strategy…' : outdated ? 'Outdated · Planning inputs changed. Run Simulation again.' : active &&
+              <>Strategy {active.strategyId} · Revision {active.revision} · {active.status}
+                {' — '}{active.result.statusMessage}</>}
+          </span>
+          {!active && !strategy.loading && <span>Run Simulation to use Fleet Assistant.</span>}
+          {active && assistantDismissed && <Button size="sm" onClick={()=>setAssistantDismissed(false)}>Open Fleet Assistant</Button>}
+          {active && <div className="w-full space-y-1 text-xs text-slate-700">
+            {!active.provenance.fleetSnapshotAvailable && <p>Trusted fleet evidence unavailable for this scenario.</p>}
+            {!candidate && <p>No current recommendation. Expenditure and contribution unavailable.</p>}
+            {active.result.warnings.map(w => <p key={w.id}>{w.message}</p>)}
+            {!!active.result.rejectedCandidates.length && <details open={!candidate}>
+              <summary className="cursor-pointer font-semibold">Excluded and unresolved candidates</summary>
+              {active.result.rejectedCandidates.map(item => <p key={item.id}>
+                {item.vehicleId} · {item.status} · {item.reasons.join(', ').replaceAll('_', ' ')}
+                {item.financialEvaluation?.missingExpenses.map(name => <span key={name}> · {name} unavailable</span>)}
+              </p>)}
+            </details>}
+          </div>}
+          {retry && strategy.error && <div role="alert" className="w-full text-red-800">
+            {strategy.error.message}
+            {strategy.error.challenge && <code className="block select-all">node frontend/server/approveDemo.mjs {strategy.error.challenge}</code>}
+            <button type="button" className="underline" onClick={() => void handleRunSimulation()}>Retry strategy creation</button>
+          </div>}
+        </section>
+      )}
       {/* Error banners (fleet load or simulation failure — never faked!) */}
       {fleetStatus === 'error' ? (
         <Card className="flex flex-wrap items-center justify-between gap-2 border-red-200 bg-red-50/90 px-4 py-2 text-xs text-red-700">
@@ -520,7 +604,7 @@ export function FleetPlanning() {
           pendingProposals={pendingProposals}
           pickingTarget={pickingTarget}
           validation={lastValidation}
-          isSimulating={simStatus === 'loading'}
+          isSimulating={strategy.loading || simStatus === 'loading'}
           fleetStatus={fleetStatus}
           onModeChange={setShipmentInputMode}
           onSelectExistingFreight={handleSelectExistingFreight}
@@ -542,16 +626,17 @@ export function FleetPlanning() {
           shipment={shipment}
           freightGeoJson={freightGeoJson}
           deliveryAllowanceMinutes={constraints.hardConstraints.deliveryAllowanceMinutes}
-          routingStatus={routingStatus}
-          routingResult={routingResult}
-          selectedOsrmRouteId={selectedOsrmRouteId}
-          highlightedOsrmRouteId={highlightedOsrmRouteId}
-          recommendedStrategy={recommendedStrategy}
+          routingStatus={backend ? 'idle' : routingStatus}
+          candidateLabel={backend ? routeLabel ?? '' : undefined}
+          routingResult={backend ? route.routing : routingResult}
+          selectedOsrmRouteId={backend ? candidate?.routeId ?? null : selectedOsrmRouteId}
+          highlightedOsrmRouteId={backend ? null : highlightedOsrmRouteId}
+          recommendedStrategy={backend ? candidate : recommendedStrategy}
           inspectedStrategy={activeStrategy}
           layerVisibility={layerVisibility}
           focusTarget={focusTarget}
           pickingTarget={pickingTarget}
-          hasSimulation={hasValidSimulation}
+          hasSimulation={backend ? Boolean(candidate) : hasValidSimulation}
           isAssistantVisible={showAssistant}
           onToggleLayer={handleToggleLayer}
           onSelectOsrmRouteId={selectOsrmRouteId}
@@ -568,7 +653,9 @@ export function FleetPlanning() {
           onFitRoute={handleFitRoute}
         />
 
-        {showAssistant && currentResponse ? (
+        {showAssistant && active ? <PostSimulationAssistant key={active.strategyId} revision={active}
+          shipmentId={shipment.shipmentId} simulationResponse={active.result} isOutdated={false}
+          onClose={()=>setAssistantDismissed(true)}/> : showAssistant && currentResponse ? (
           <PostSimulationAssistant
             shipmentId={shipment.shipmentId}
             simulationResponse={currentResponse}
@@ -578,23 +665,29 @@ export function FleetPlanning() {
         ) : null}
       </div>
 
+      {active?.comparison && <ServerComparisonCard comparison={active.comparison}/>}
       {/* Bottom 3-Column Glass Decision Row */}
       <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,0.92fr)_minmax(0,1.12fr)]">
         <RouteComparisonPanel
           strategies={allStrategies}
           recommendedStrategyId={recommendedStrategy?.strategyId ?? null}
           selectedPreviewId={activeStrategy?.strategyId ?? null}
-          approvedStrategyId={latestApprovedStrategyId}
-          distinctRouteCount={distinctRouteCount}
+          approvedStrategyId={backend ? null : latestApprovedStrategyId}
+          emptyMessage={active?.result.statusMessage}
+          distinctRouteCount={backend ? (candidate ? 1 : 0) : distinctRouteCount}
           isOutdated={isOutdated}
-          onSelectPreview={(id) => {
-            selectInspectedStrategy(id);
-            const mappedRoute = mapStrategyToOsrmRouteId(id);
-            if (mappedRoute) {
-              selectOsrmRouteId(mappedRoute);
-            }
-          }}
-          onHoverStrategy={setHoveredStrategyId}
+          onSelectPreview={
+            active
+              ? (id) => setInspection({ simulationId: active.result.simulationId, id })
+              : (id) => {
+                  selectInspectedStrategy(id);
+                  const mappedRoute = mapStrategyToOsrmRouteId(id);
+                  if (mappedRoute) {
+                    selectOsrmRouteId(mappedRoute);
+                  }
+                }
+          }
+          onHoverStrategy={backend ? undefined : setHoveredStrategyId}
         />
 
         <FleetUtilizationPanel
@@ -607,12 +700,29 @@ export function FleetPlanning() {
           confirmedCargoKg={shipment.confirmedCargoKg}
           allocatedFleetCount={activeStrategy ? 1 : null}
           utilizationPercent={summaryUtilPercent}
-          estimatedRevenueInr={shipment.freightRevenueInr}
+          estimatedRevenueInr={activeStrategy?.freightRevenueInr ?? shipment.freightRevenueInr}
           modeledExpenditureInr={activeStrategy?.modeledExpenditureInr ?? null}
           estimatedContributionInr={activeStrategy?.estimatedContributionInr ?? null}
           isSimulated={Boolean(activeStrategy)}
         />
       </div>
+
+      {active && candidate && <section className="space-y-3" aria-label="Backend financial evaluation">
+        <div className="fleet-planning-glass px-4 py-3 text-xs text-slate-700">
+          <strong>{routeLabel} · {candidate.vehicleId} · {candidate.ownershipType}</strong>
+          <p className="break-all">Route {candidate.routeId} · {candidate.routeRetrievedAtIso} · {candidate.travelDurationMinutes} min travel · {candidate.completionDurationMinutes} min total</p>
+          <p>Toll · {candidate.tollResult?.source.replaceAll('_', ' ')} · {candidate.tollResult?.status}</p>
+          {inspecting && <p>Inspection only. The recommendation remains {recommendedStrategy?.label}.</p>}
+        </div>
+        <FinancialOverview strategy={candidate} />
+        <div className="grid gap-3 lg:grid-cols-2">
+          <CostBreakdownChart strategy={candidate} />
+          <div className="space-y-3">
+            {active.result.decisionExplanation && <DecisionExplanationPanel explanation={active.result.decisionExplanation} />}
+            <FinancialComparison result={active.result} candidates={ranked.slice(1)} selectedId={candidate.strategyId} />
+          </div>
+        </div>
+      </section>}
 
       {/* Post-simulation quick workflow actions */}
       {hasValidSimulation ? (
@@ -651,6 +761,8 @@ export function FleetPlanning() {
           </div>
         </div>
       ) : null}
+
+      {backend && <PlanningInsights />}
 
       {/* Collapsible Full Phase 03 / Hybrid Allocation Studios (zero regressions!) */}
       <section className="fleet-planning-glass overflow-hidden">
@@ -695,7 +807,7 @@ export function FleetPlanning() {
               onTogglePinVehicle={handleTogglePin}
             />
 
-            <HybridAllocationWorkspace
+            {!backend && <HybridAllocationWorkspace
               shipment={shipment}
               forecastLaneDemandKg={forecastLaneDemandKg}
               assessments={assessments}
@@ -703,7 +815,7 @@ export function FleetPlanning() {
               constraints={constraints}
               dataSourceLabel={fleetDataSourceLabel}
               hasActiveSimulation={currentResponse !== null}
-            />
+            />}
 
             <PlanningSummary
               validation={lastValidation}

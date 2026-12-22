@@ -1,3 +1,4 @@
+const { label, evaluateReplay } = require("./fr001Replay");
 const { initial, revision, key } = require("./schemas");
 const { applyChanges, attachToll } = require("./decisionPatch");
 const { compare } = require("./strategyComparator");
@@ -5,7 +6,7 @@ const { createStrategyRepository } = require("./strategyRepository");
 const { FleetRecord, loadFleet } = require("../optimization/candidateBuilder");
 
 function createStrategyService({ optimization, repository = createStrategyRepository(),
-  resolveFleetEvidence = () => loadFleet(), now = Date.now }) {
+  enableReplay = process.env.ENABLE_FR001_REPLAY === "true", resolveFleetEvidence = () => loadFleet(), now = Date.now }) {
 
   function write(owner, id, token, body) {
     const payload = (id ? revision : initial).parse(body);
@@ -13,21 +14,27 @@ function createStrategyService({ optimization, repository = createStrategyReposi
       const changes = previous ? payload.changes : {};
       const {request, ownerToll} = previous ? applyChanges(previous, changes, now()) :
         {request:payload, ownerToll:null};
-      let fleet;
-      try {
-        const records = await resolveFleetEvidence(structuredClone(request));
-        fleet = FleetRecord.array().parse(records ?? []);
-      } catch {
-        fleet = [];
+      let result, available;
+      if (request.metadata.dataSourceLabel === label) {
+        ({result, available} = await evaluateReplay(request, enableReplay));
+      } else {
+        let fleet;
+        try {
+          const records = await resolveFleetEvidence(structuredClone(request));
+          fleet = FleetRecord.array().parse(records ?? []);
+        } catch {
+          fleet = [];
+        }
+        attachToll(fleet, request, ownerToll, changes.ownerToll);
+        result = await optimization.evaluateWithFleet(structuredClone(request),fleet);
+        available = fleet.length > 0;
       }
-      attachToll(fleet, request, ownerToll, changes.ownerToll);
-      const result = await optimization.evaluateWithFleet(structuredClone(request),fleet);
       const comparison = previous ? compare(previous.result,result,changes) : null;
       return {
         request, ownerToll, result, changes, reason: previous ? payload.reason : null,
         evaluatedAtIso: result.metadata.generatedAtIso, status: result.status,
         constraintResults: result.constraintResults, comparison,
-        provenance: { ...result.metadata, fleetSnapshotAvailable: fleet.length > 0,
+        provenance: { ...result.metadata, fleetSnapshotAvailable: available,
           planningSource: request.metadata.source, requestLabel: request.metadata.dataSourceLabel },
       };
     });

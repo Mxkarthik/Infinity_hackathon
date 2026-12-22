@@ -139,6 +139,7 @@ export interface PlanningMapWorkspaceProps {
   routingStatus: 'idle' | 'loading' | 'ready' | 'error';
   routingResult: RoutingFetchResult | null;
   selectedOsrmRouteId: string | null;
+  candidateLabel?: string;
   highlightedOsrmRouteId?: string | null;
   recommendedStrategy: SimulatedStrategy | null;
   inspectedStrategy?: SimulatedStrategy | null;
@@ -172,6 +173,7 @@ export function PlanningMapWorkspace({
   routingStatus,
   routingResult,
   selectedOsrmRouteId,
+  candidateLabel,
   highlightedOsrmRouteId = null,
   recommendedStrategy,
   inspectedStrategy = null,
@@ -436,7 +438,11 @@ export function PlanningMapWorkspace({
           const durLabel = activeStrat
             ? `${activeStrat.travelDurationMinutes} min`
             : `${item.route.durationMinutes} min`;
-          const prefix = item.isAlsoShortest ? 'Shortest & Optimized' : 'Optimized';
+          const prefix = candidateLabel
+            ? candidateLabel
+            : item.isAlsoShortest
+              ? 'Shortest & Optimized'
+              : 'Optimized';
           const calloutText =
             isPreviewingAlt && activeStrat
               ? `Preview · ${activeStrat.label.split(' — ')[0]} · ${distLabel} · ${durLabel} · ${formatCurrencyInr(activeStrat.modeledExpenditureInr)}`
@@ -554,10 +560,11 @@ export function PlanningMapWorkspace({
         >
           <span className="inline-flex items-center gap-1">
             <Route className="h-3.5 w-3.5 text-[#087568]" aria-hidden="true" />
-            {activeDistanceKm !== null ? `${activeDistanceKm} km` : 'Awaiting route'}
+            {candidateLabel && candidateLabel + ' · '}{activeDistanceKm !== null ? `${activeDistanceKm} km` : 'Awaiting route'}
           </span>
           <span className="inline-flex items-center gap-1">
             <Clock className="h-3.5 w-3.5 text-[#087568]" aria-hidden="true" />
+            {candidateLabel && recommendedStrategy && <>{recommendedStrategy.travelDurationMinutes} min travel · </>}
             Allowance: {deliveryAllowanceMinutes} min
           </span>
           {routingStatus === 'loading' ? (
@@ -623,11 +630,15 @@ export function PlanningMapWorkspace({
             : 'fleet-planning-glass text-[#10242d]',
         )}
       >
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-1 w-3.5 rounded-full bg-[#078675]" aria-hidden="true" />
-          Recommended
-        </span>
-        {routingResult?.status === 'available' && routingResult.routes.length > 1 ? (
+        {candidateLabel === undefined || routingResult?.status === 'available' ? (
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-1 w-3.5 rounded-full bg-[#078675]" aria-hidden="true" />
+            {candidateLabel ?? 'Recommended'}
+          </span>
+        ) : null}
+        {candidateLabel === undefined &&
+        routingResult?.status === 'available' &&
+        routingResult.routes.length > 1 ? (
           <span className="inline-flex items-center gap-1.5">
             <span
               className="inline-block h-0.5 w-3.5 border-t-2 border-dotted border-[#64748B]"

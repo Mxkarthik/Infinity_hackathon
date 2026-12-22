@@ -213,3 +213,15 @@ export function VoiceProposalCard({
     </div>
   );
 }
+
+export function ServerProposalCard({summary,busy,decide}:{
+  summary:string; busy:boolean; decide:(decision:'confirm'|'cancel')=>void;
+}) {
+  return <div className="space-y-2 rounded-xl border border-teal-200 bg-white p-3">
+    <strong>{summary}</strong>
+    <div className="flex flex-wrap gap-2">
+      <Button size="sm" variant="outline" disabled={busy} onClick={()=>decide('cancel')}>Reject</Button>
+      <Button size="sm" disabled={busy} onClick={()=>decide('confirm')}>Confirm &amp; Recalculate</Button>
+    </div>
+  </div>;
+}

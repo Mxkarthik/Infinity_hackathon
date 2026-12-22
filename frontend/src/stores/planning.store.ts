@@ -55,7 +55,8 @@ export interface PlanningStoreState {
   fleetDataSourceLabel: string;
 
   loadPlanningResources: () => Promise<void>;
-  hydrateFromFreight: (freight: FreightOpportunity) => void;
+  replay: boolean;
+  hydrateFromFreight: (freight: FreightOpportunity, replay?: boolean) => void;
   setShipmentInputMode: (mode: ShipmentInputMode) => void;
   updateShipment: (partial: Partial<ShipmentInput>) => void;
   setForecastLaneDemandKg: (valueKg: number) => void;
@@ -272,9 +273,21 @@ export const usePlanningStore = create<PlanningStoreState>((set, get) => ({
     }
   },
 
-  hydrateFromFreight: (freight) =>
+  replay: false,
+  hydrateFromFreight: (freight, replay = false) =>
     set((state) => {
       const nextShipment = freightOpportunityToShipmentInput(freight);
+      const replayEnabled = replay && freight.id === 'FR-001' && freight.isSynthetic;
+      if (replayEnabled) {
+        nextShipment.pickupWindowStartIso = '2030-01-01T02:30:00Z';
+        nextShipment.deliveryDeadlineIso = '2030-01-01T10:30:00Z';
+        nextShipment.notes = 'Synthetic FR-001 replay only. No live clearance or dispatch.';
+      }
+      const limits = createDefaultConstraintsForShipment(nextShipment);
+      if (replayEnabled) {
+        limits.hardConstraints.deliveryAllowanceMinutes = 180;
+        limits.hardConstraints.pinnedVehicleId = 'LT-001';
+      }
       const matchedLane = state.laneDemandRecords.find(
         (r) =>
           r.shipmentId === freight.id ||
@@ -288,7 +301,11 @@ export const usePlanningStore = create<PlanningStoreState>((set, get) => ({
         shipmentInputMode: 'existing_freight',
         shipment: nextShipment,
         forecastLaneDemandKg: nextForecast,
-        constraints: createDefaultConstraintsForShipment(nextShipment),
+        replay: replayEnabled,
+        constraints: limits,
+        operationalCosts: replayEnabled
+          ? {...DEFAULT_OPERATIONAL_COSTS, maintenanceCost:{status:'specified',amountInr:100}}
+          : state.replay ? {...DEFAULT_OPERATIONAL_COSTS} : state.operationalCosts,
         preparedRequest: null,
         lastValidation: null,
         planningReadyStatus: 'idle',
@@ -310,6 +327,8 @@ export const usePlanningStore = create<PlanningStoreState>((set, get) => ({
         };
         return {
           shipmentInputMode: 'manual',
+          replay:false,
+          operationalCosts: state.replay ? {...DEFAULT_OPERATIONAL_COSTS} : state.operationalCosts,
           shipment: draft,
           preparedRequest: null,
           planningReadyStatus: 'idle',
@@ -501,7 +520,7 @@ export const usePlanningStore = create<PlanningStoreState>((set, get) => ({
 
     const request = buildPlanningRequest({
       dataMode: state.dataMode,
-      dataSourceLabel: state.fleetDataSourceLabel,
+      dataSourceLabel: state.replay ? 'Synthetic FR-001 replay v1' : state.fleetDataSourceLabel,
       shipment: state.shipment,
       forecastLaneDemandKg: state.forecastLaneDemandKg,
       demandDisclaimer: LANE_DEMAND_DISCLAIMER,

@@ -425,7 +425,7 @@ export function FloatingPlanningPanel({
               <div>
                 <p className="mb-1.5 flex items-center gap-1 text-[10.5px] font-bold uppercase tracking-wide text-[#087568]">
                   <Activity className="h-3 w-3" aria-hidden="true" />
-                  Demand Validation
+                  Catalog scenario · Manual demand (illustrative)
                 </p>
                 <DemandValidationPanel
                   origin={shipment.origin}

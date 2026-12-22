@@ -104,30 +104,7 @@ export function DemandValidationPanel({
         </div>
 
         {/* Stacked progress bar */}
-        <div className="pt-1">
-          <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]">
-            <div
-              className="h-full bg-[var(--color-emerald-600)]"
-              style={{
-                width: `${Math.min(100, Math.round((confirmedCargoKg / forecastScaleKg) * 100))}%`,
-              }}
-              title="Confirmed cargo"
-            />
-            {unconfirmedRemainderKg > 0 ? (
-              <div
-                className="h-full bg-[var(--color-orange-600)]/45"
-                style={{
-                  width: `${Math.min(100, Math.round((unconfirmedRemainderKg / forecastScaleKg) * 100))}%`,
-                }}
-                title="Unconfirmed forecast remainder"
-              />
-            ) : null}
-          </div>
-          <div className="mt-1 flex items-center justify-between text-[10px] text-[var(--text-subtle)]">
-            <span>Emerald: Confirmed</span>
-            <span>Amber: Unconfirmed forecast</span>
-          </div>
-        </div>
+        <DemandBar {...{confirmedCargoKg, unconfirmedRemainderKg, forecastScaleKg}} />
       </div>
 
       {/* Candidate-specific capacity utilization */}
@@ -183,5 +160,37 @@ export function DemandValidationPanel({
         {LANE_DEMAND_DISCLAIMER} Remainder is not guaranteed cargo or revenue.
       </p>
     </div>
+  );
+}
+
+
+export function DemandBar({confirmedCargoKg, unconfirmedRemainderKg, forecastScaleKg}: {
+  confirmedCargoKg: number; unconfirmedRemainderKg: number; forecastScaleKg: number;
+}) {
+  return (
+        <div className="pt-1">
+          <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]">
+            <div
+              className="h-full bg-[var(--color-emerald-600)]"
+              style={{
+                width: `${Math.min(100, Math.round((confirmedCargoKg / forecastScaleKg) * 100))}%`,
+              }}
+              title="Confirmed cargo"
+            />
+            {unconfirmedRemainderKg > 0 ? (
+              <div
+                className="h-full bg-[var(--color-orange-600)]/45"
+                style={{
+                  width: `${Math.min(100, Math.round((unconfirmedRemainderKg / forecastScaleKg) * 100))}%`,
+                }}
+                title="Unconfirmed forecast remainder"
+              />
+            ) : null}
+          </div>
+          <div className="mt-1 flex items-center justify-between text-[10px] text-[var(--text-subtle)]">
+            <span>Emerald: Confirmed</span>
+            <span>Amber: Unconfirmed forecast</span>
+          </div>
+        </div>
   );
 }

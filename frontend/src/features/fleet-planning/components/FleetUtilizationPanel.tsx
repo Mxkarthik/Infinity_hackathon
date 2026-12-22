@@ -7,6 +7,7 @@ export interface FleetUtilizationItem {
   ownershipType: 'leased' | 'spot';
   assignedCargoKg: number;
   payloadCapacityKg: number;
+  utilizationPercent?: number;
   eligibilityLabel: string;
 }
 
@@ -26,9 +27,9 @@ export function FleetUtilizationPanel({
   isSimulated,
 }: FleetUtilizationPanelProps) {
   const rawUtilPercent =
-    activeVehicle && activeVehicle.payloadCapacityKg > 0
+    activeVehicle?.utilizationPercent ?? (activeVehicle && activeVehicle.payloadCapacityKg > 0
       ? Math.round((activeVehicle.assignedCargoKg / activeVehicle.payloadCapacityKg) * 100)
-      : null;
+      : null);
   const isOverloaded = rawUtilPercent !== null && rawUtilPercent > 100;
   const barWidth = rawUtilPercent !== null ? Math.min(100, Math.max(0, rawUtilPercent)) : 0;
 
