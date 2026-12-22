@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>HAULWAY — Voice Lab</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <header class="header">
+        <div class="brand">
+          <div class="brand-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2" />
+              <path d="M15 18H9" />
+              <path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14" />
+              <circle cx="17" cy="18" r="2" />
+              <circle cx="7" cy="18" r="2" />
+            </svg>
+          </div>
+          <div class="brand-copy">
+            <strong>HAULWAY</strong>
+            <span>Voice Lab</span>
+          </div>
+          <span class="demo-badge">Demo Mode</span>
+        </div>
+
+        <div class="header-status" aria-label="Service status">
+          <span id="status-backend" class="pill pill-neutral">Backend</span>
+          <span id="status-stt" class="pill pill-neutral">STT</span>
+          <span id="status-tts" class="pill pill-neutral">TTS</span>
+        </div>
+
+        <div class="header-controls">
+          <select id="global-lang" class="select" aria-label="Global language">
+            <option value="unknown">Auto Detect</option>
+            <option value="en-IN">English (en-IN)</option>
+            <option value="te-IN">Telugu (te-IN)</option>
+            <option value="hi-IN">Hindi (hi-IN)</option>
+          </select>
+          <button id="btn-clear-all" class="btn-ghost" type="button">Clear</button>
+          <button id="btn-settings" class="btn-outline" type="button">Mock Rules</button>
+          <button id="btn-inspector" class="btn-outline" type="button" aria-expanded="false">Inspector</button>
+        </div>
+      </header>
+
+      <div id="banner" class="banner hidden" role="alert">
+        <span id="banner-msg"></span>
+        <div class="banner-actions">
+          <button id="banner-retry" class="btn-xs btn-outline hidden" type="button">Retry</button>
+          <button id="banner-dismiss" class="icon-close" type="button" aria-label="Dismiss">&times;</button>
+        </div>
+      </div>
+
+      <nav class="tabs" role="tablist" aria-label="Voice Lab modes">
+        <button class="tab" role="tab" data-tab="stt" aria-selected="false" type="button">Speech to Text</button>
+        <button class="tab" role="tab" data-tab="tts" aria-selected="false" type="button">Text to Speech</button>
+        <button class="tab active" role="tab" data-tab="assistant" aria-selected="true" type="button">Voice Assistant</button>
+      </nav>
+
+      <main class="main">
+        <!-- TAB 1: SPEECH TO TEXT -->
+        <section id="panel-stt" class="tab-panel hidden" role="tabpanel">
+          <div class="card hero-card">
+            <div class="card-head">
+              <div>
+                <h2>Speech to Text Lab</h2>
+                <p class="muted">Real Sarvam AI recognition (<code>saaras:v4</code>, <code>mode: codemix</code>). Max 25s recommended.</p>
+              </div>
+              <div class="metric-inline">
+                <span class="metric-label">Latency</span>
+                <strong id="stt-latency">—</strong>
+              </div>
+            </div>
+
+            <div class="recorder-center">
+              <canvas id="stt-wave" class="wave-canvas" width="560" height="64"></canvas>
+              <button id="stt-mic-btn" class="mic-circle state-ready" type="button" aria-label="Start STT recording">
+                <span class="mic-ring"></span>
+                <span id="stt-mic-icon" class="mic-glyph"></span>
+              </button>
+              <div class="state-row">
+                <span id="stt-dot" class="state-dot"></span>
+                <span id="stt-state-text">Ready — click to record</span>
+                <span id="stt-timer" class="timer hidden">0:00 / 0:25</span>
+              </div>
+
+              <div class="upload-row">
+                <label class="btn-outline file-label">
+                  Upload Audio File
+                  <input id="stt-file-input" type="file" accept="audio/*,.wav,.mp3,.webm,.ogg,.m4a,.flac,.aac" hidden />
+                </label>
+                <span class="hint">WAV, MP3, WebM, OGG, M4A, FLAC (≤10 MB)</span>
+              </div>
+            </div>
+
+            <div id="stt-playback-wrap" class="audio-box hidden">
+              <span class="field-label">Recorded / Uploaded Audio</span>
+              <audio id="stt-audio-player" controls></audio>
+            </div>
+
+            <div class="field-block">
+              <div class="field-head">
+                <label class="field-label" for="stt-output">Transcription (editable)</label>
+                <span id="stt-lang-badge" class="tag">Detected: —</span>
+              </div>
+              <textarea id="stt-output" class="textarea" rows="4" placeholder="Your real Sarvam AI transcription will appear here..."></textarea>
+            </div>
+
+            <div class="btn-row">
+              <button id="stt-copy" class="btn-outline" type="button">Copy Text</button>
+              <button id="stt-again" class="btn-primary" type="button">Record Again</button>
+              <button id="stt-clear" class="btn-ghost" type="button">Clear</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 2: TEXT TO SPEECH -->
+        <section id="panel-tts" class="tab-panel hidden" role="tabpanel">
+          <div class="card hero-card">
+            <div class="card-head">
+              <div>
+                <h2>Text to Speech Lab</h2>
+                <p class="muted">Real Sarvam AI synthesis (<code>bulbul:v4-flash</code>). Never uses browser speechSynthesis.</p>
+              </div>
+              <div class="metric-inline">
+                <span class="metric-label">Latency</span>
+                <strong id="tts-latency">—</strong>
+              </div>
+            </div>
+
+            <div class="tts-samples">
+              <span class="field-label">Example Sentences</span>
+              <div class="chip-row">
+                <button class="chip tts-preset" type="button" data-lang="en-IN" data-text="Your truck is ready for departure.">English sample</button>
+                <button class="chip tts-preset" type="button" data-lang="te-IN" data-text="మీ ట్రక్ ప్రయాణానికి సిద్ధంగా ఉంది.">Telugu sample</button>
+                <button class="chip tts-preset" type="button" data-lang="hi-IN" data-text="आपका ट्रक यात्रा के लिए तैयार है।">Hindi sample</button>
+              </div>
+            </div>
+
+            <div class="field-block">
+              <div class="field-head">
+                <label class="field-label" for="tts-input">Text to Synthesize</label>
+                <span id="tts-char-count" class="muted mono">0 / 2500</span>
+              </div>
+              <textarea id="tts-input" class="textarea" rows="4" maxlength="2500" placeholder="Enter text in English, Telugu, or Hindi..."></textarea>
+            </div>
+
+            <div class="tts-controls">
+              <select id="tts-lang" class="select" aria-label="TTS language">
+                <option value="en-IN">English — en-IN</option>
+                <option value="te-IN">Telugu — te-IN</option>
+                <option value="hi-IN">Hindi — hi-IN</option>
+              </select>
+              <button id="tts-generate" class="btn-primary" type="button">Generate Speech</button>
+              <button id="tts-clear" class="btn-ghost" type="button">Clear</button>
+            </div>
+
+            <div id="tts-player-card" class="player-card hidden">
+              <canvas id="tts-wave" class="wave-canvas small" width="560" height="44"></canvas>
+              <div class="progress-wrap">
+                <input id="tts-progress" type="range" min="0" max="100" value="0" aria-label="Audio progress" />
+                <div class="progress-times mono">
+                  <span id="tts-cur-time">0:00</span>
+                  <span id="tts-dur-time">0:00</span>
+                </div>
+              </div>
+              <div class="btn-row">
+                <button id="tts-play" class="btn-primary" type="button">Play</button>
+                <button id="tts-pause" class="btn-outline" type="button">Pause</button>
+                <button id="tts-stop" class="btn-outline" type="button">Stop</button>
+                <button id="tts-replay" class="btn-outline" type="button">Replay</button>
+                <a id="tts-download" class="btn-ghost" download="haulway-tts.mp3">Download Audio</a>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 3: VOICE ASSISTANT (DEFAULT) -->
+        <section id="panel-assistant" class="tab-panel" role="tabpanel">
+          <div class="assistant-layout">
+            <div id="asst-feed" class="chat-feed" aria-live="polite">
+              <div id="asst-empty" class="empty-state">
+                <span class="empty-badge">Simulated Logistics Demo</span>
+                <h1>Talk to Haulway in English, Telugu, or Hindi.</h1>
+                <p>Real Sarvam STT &amp; TTS paired with local predefined mock decisions. Zero routing engine calls.</p>
+              </div>
+            </div>
+
+            <div class="assistant-dock">
+              <div class="voice-orb-area">
+                <canvas id="asst-wave" class="wave-canvas" width="520" height="48"></canvas>
+                <div class="orb-row">
+                  <div class="orb-side left">
+                    <label class="toggle" title="Automatically listen again after the assistant finishes speaking">
+                      <input id="asst-handsfree" type="checkbox" />
+                      <span>Hands-free</span>
+                    </label>
+                    <label class="toggle">
+                      <input id="asst-autoplay" type="checkbox" checked />
+                      <span>Auto-play</span>
+                    </label>
+                  </div>
+
+                  <button id="asst-mic-btn" class="mic-circle large state-ready" type="button" aria-label="Start voice conversation">
+                    <span class="mic-ring"></span>
+                    <span id="asst-mic-icon" class="mic-glyph"></span>
+                  </button>
+
+                  <div class="orb-side right">
+                    <button id="asst-stop-speak" class="btn-outline btn-xs" type="button" disabled>
+                      Stop Audio
+                    </button>
+                    <button id="asst-end-conv" class="btn-ghost btn-xs hidden" type="button">
+                      End Conversation
+                    </button>
+                  </div>
+                </div>
+
+                <div class="state-row">
+                  <span id="asst-dot" class="state-dot"></span>
+                  <span id="asst-state-text">Ready — auto-stops 1.5s after speech</span>
+                  <span id="asst-timer" class="timer hidden">0:00 / 0:25</span>
+                </div>
+              </div>
+
+              <div class="chip-row scroll">
+                <button class="chip asst-chip" type="button" data-text="Hello">Hello</button>
+                <button class="chip asst-chip" type="button" data-text="Vizag nunchi Hyderabad ki cheapest route kavali.">Vizag→Hyd cheapest (TE)</button>
+                <button class="chip asst-chip" type="button" data-text="Diesel rate perigite entha save avuthundi?">Fuel savings (TE)</button>
+                <button class="chip asst-chip" type="button" data-text="Return lo cargo available unda?">Return cargo (TE)</button>
+                <button class="chip asst-chip" type="button" data-text="Sabse sasta route batao.">Sabse sasta (HI)</button>
+                <button class="chip asst-chip" type="button" data-text="Any traffic delay? Suggest an alternative route.">Traffic &amp; alt route</button>
+                <button class="chip asst-chip" type="button" data-text="How do we avoid an empty truck return journey?">Empty return</button>
+                <button class="chip asst-chip" type="button" data-text="How many trucks are available for fleet allocation?">Fleet allocation</button>
+                <button class="chip asst-chip" type="button" data-text="Which location has higher cargo demand?">Cargo demand</button>
+              </div>
+
+              <form id="asst-form" class="text-form" autocomplete="off">
+                <input id="asst-input" type="text" maxlength="2000" placeholder="Type a logistics question or speak into the microphone..." />
+                <button id="asst-send" class="btn-primary" type="submit">Send</button>
+              </form>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- DEVELOPER INSPECTOR DRAWER -->
+    <aside id="inspector-drawer" class="drawer hidden" aria-label="Developer Inspector">
+      <div class="drawer-head">
+        <h3>Developer Inspector</h3>
+        <button id="inspector-close" class="icon-close" type="button" aria-label="Close inspector">&times;</button>
+      </div>
+      <div class="inspector-grid">
+        <div><span>Backend</span><code id="ins-backend">—</code></div>
+        <div><span>STT Status</span><code id="ins-stt">—</code></div>
+        <div><span>TTS Status</span><code id="ins-tts">—</code></div>
+        <div><span>HTTP Status</span><code id="ins-http">—</code></div>
+        <div><span>Detected Lang</span><code id="ins-lang">—</code></div>
+        <div><span>Mock Category</span><code id="ins-cat">—</code></div>
+        <div><span>STT Latency</span><code id="ins-stt-ms">—</code></div>
+        <div><span>TTS Latency</span><code id="ins-tts-ms">—</code></div>
+        <div><span>Total Latency</span><code id="ins-total-ms">—</code></div>
+        <div><span>Audio MIME / Size</span><code id="ins-audio">—</code></div>
+      </div>
+      <div class="drawer-block">
+        <span class="field-label">Actual Transcript</span>
+        <pre id="ins-transcript" class="code-box">—</pre>
+      </div>
+      <div class="drawer-block">
+        <span class="field-label">Generated Response</span>
+        <pre id="ins-response" class="code-box">—</pre>
+      </div>
+      <div class="drawer-block">
+        <span class="field-label">Sanitized JSON Response</span>
+        <pre id="ins-json" class="code-box">No requests yet.</pre>
+      </div>
+    </aside>
+
+    <!-- MOCK RULES SETTINGS DRAWER -->
+    <aside id="settings-drawer" class="drawer wide hidden" aria-label="Mock Response Settings">
+      <div class="drawer-head">
+        <h3>Editable Mock Responses</h3>
+        <button id="settings-close" class="icon-close" type="button" aria-label="Close settings">&times;</button>
+      </div>
+      <p class="muted small-copy">Stored only in browser <code>localStorage</code>. All values are simulated demonstration data.</p>
+
+      <div class="drawer-block">
+        <span class="field-label">Demo Values</span>
+        <div id="demo-values-grid" class="values-grid"></div>
+        <div class="btn-row">
+          <button id="btn-save-values" class="btn-primary btn-xs" type="button">Save Values</button>
+          <button id="btn-reset-rules" class="btn-ghost btn-xs" type="button">Reset Defaults</button>
+        </div>
+      </div>
+
+      <form id="add-rule-form" class="drawer-block rule-form">
+        <span class="field-label">Add Custom Mock Question</span>
+        <input id="rule-category" type="text" placeholder="Category (e.g. Night Halt Charges)" required />
+        <input id="rule-keywords" type="text" placeholder="Keywords, comma separated (e.g. night halt, driver stay)" required />
+        <select id="rule-lang" class="select">
+          <option value="en-IN">English (en-IN)</option>
+          <option value="te-IN">Telugu (te-IN)</option>
+          <option value="hi-IN">Hindi (hi-IN)</option>
+        </select>
+        <textarea id="rule-response" class="textarea" rows="2" placeholder="Response text (can use {fuelSavingsInr}, {availableTrucks}, etc.)" required></textarea>
+        <button class="btn-primary btn-xs" type="submit">Add Rule</button>
+      </form>
+
+      <div class="drawer-block">
+        <span class="field-label">Active Rules</span>
+        <div id="rules-list" class="rules-list"></div>
+      </div>
+    </aside>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
