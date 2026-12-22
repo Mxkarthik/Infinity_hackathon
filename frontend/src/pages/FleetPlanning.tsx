@@ -626,25 +626,17 @@ export function FleetPlanning() {
           shipment={shipment}
           freightGeoJson={freightGeoJson}
           deliveryAllowanceMinutes={constraints.hardConstraints.deliveryAllowanceMinutes}
-<<<<<<< HEAD
           dieselPriceInrPerLitre={operationalCosts.dieselPriceInrPerLitre}
           mileageKmPerLitre={
             activeVehicleAssessment?.vehicle.mileageKmPerLitre ??
             operationalCosts.mileageOverrideKmPerLitre
           }
-          routingStatus={routingStatus}
-          routingResult={routingResult}
-          selectedOsrmRouteId={selectedOsrmRouteId}
-          highlightedOsrmRouteId={highlightedOsrmRouteId}
-          recommendedStrategy={recommendedStrategy}
-=======
           routingStatus={backend ? 'idle' : routingStatus}
           candidateLabel={backend ? routeLabel ?? '' : undefined}
           routingResult={backend ? route.routing : routingResult}
           selectedOsrmRouteId={backend ? candidate?.routeId ?? null : selectedOsrmRouteId}
           highlightedOsrmRouteId={backend ? null : highlightedOsrmRouteId}
           recommendedStrategy={backend ? candidate : recommendedStrategy}
->>>>>>> 8a744e95f0942d0325d51f937d4e0fe6ec9b2206
           inspectedStrategy={activeStrategy}
           layerVisibility={layerVisibility}
           focusTarget={focusTarget}
