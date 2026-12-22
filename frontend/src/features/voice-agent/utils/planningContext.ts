@@ -23,6 +23,8 @@ export interface PlanningContextSourceInput {
   planningDieselPriceInrPerLitre: number | null;
   simulationRequest: PlanningRequest | null;
   simulationResponse: SimulationResponse | null;
+  planningRevision?: number;
+  latestRevisionId?: string | null;
   isSimulationOutdated: boolean;
   returnOpportunities: readonly ReturnFreightOpportunity[];
   selectedReturnFreightId: string | null;
@@ -91,6 +93,23 @@ export function createPlanningContextFromState(
     input.planningDieselPriceInrPerLitre ??
     null;
 
+  const mileageOverrideKmPerLitre =
+    req?.operationalCosts.mileageOverrideKmPerLitre ?? null;
+
+  const driverVariableCostInrPerHour =
+    req?.operationalCosts.driverVariableCostInrPerHour ?? null;
+
+  const loadingAndHandlingInr =
+    req?.operationalCosts.loadingAndHandlingInr ?? null;
+
+  const maxBudgetInr =
+    req?.constraints.preferences.maxBudgetInr ?? null;
+
+  const recCandidate =
+    req && rec
+      ? req.vehicleCandidates.find((c) => c.vehicleId === rec.vehicleId) ?? null
+      : null;
+
   const selectedReturn = input.selectedReturnFreightId
     ? input.returnOpportunities.find((o) => o.id === input.selectedReturnFreightId) ?? null
     : null;
@@ -106,6 +125,9 @@ export function createPlanningContextFromState(
     (a) => a.assignmentStatus === 'assigned',
   );
   const latestActive = activeAssignments[0] ?? null;
+  const hasActiveDispatchForShipment =
+    shipmentId !== null &&
+    activeAssignments.some((a) => a.shipmentId === shipmentId);
 
   const matchProb =
     input.roundTripSummary?.probabilityUsed ??
@@ -120,6 +142,8 @@ export function createPlanningContextFromState(
     dataMode: input.dataMode,
     hasSimulation: sim !== null,
     simulationId: sim?.simulationId ?? null,
+    planningRevision: input.planningRevision ?? 0,
+    latestRevisionId: input.latestRevisionId ?? null,
     simulationStatus: sim?.status ?? null,
     isSimulationOutdated: input.isSimulationOutdated,
     shipmentId,
@@ -131,9 +155,15 @@ export function createPlanningContextFromState(
     freightRevenueInr,
     deliveryAllowanceMinutes,
     dieselPriceInrPerLitre,
+    mileageOverrideKmPerLitre,
+    driverVariableCostInrPerHour,
+    loadingAndHandlingInr,
+    maxBudgetInr,
     selectedVehicleId: rec?.vehicleId ?? null,
     selectedVehicleOwnership: rec?.ownershipType ?? null,
     selectedVehicleCapacityKg: rec?.vehicleCapacityKg ?? null,
+    selectedVehicleMileageKmPerLitre:
+      recCandidate?.effectiveMileageKmPerLitre ?? mileageOverrideKmPerLitre ?? null,
     recommendedStrategyId: rec?.strategyId ?? null,
     recommendedStrategyLabel: rec?.label ?? null,
     recommendedFeasibility: rec?.feasibilityStatus ?? null,
@@ -184,6 +214,7 @@ export function createPlanningContextFromState(
     emptyRoundTripContributionInr:
       input.roundTripSummary?.emptyRoundTripContributionInr ?? null,
     activeAssignmentCount: activeAssignments.length,
+    hasActiveDispatchForShipment,
     latestAssignmentSummary: latestActive
       ? `${latestActive.assignmentId}: ${latestActive.vehicleId} / ${latestActive.driverId} (${latestActive.strategyId})`
       : null,
@@ -216,6 +247,8 @@ export function buildPlanningContextSnapshot(): VoicePlanningContextSnapshot {
       planningState.operationalCosts.dieselPriceInrPerLitre ?? null,
     simulationRequest: simState.currentRequest,
     simulationResponse: simState.currentResponse,
+    planningRevision: simState.revisions.length,
+    latestRevisionId: simState.revisions[0]?.revisionId ?? null,
     isSimulationOutdated: simState.isOutdated,
     returnOpportunities: returnState.opportunities,
     selectedReturnFreightId: returnState.selectedReturnFreightId,

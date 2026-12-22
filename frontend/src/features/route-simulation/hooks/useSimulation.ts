@@ -107,11 +107,12 @@ export function useSimulation() {
         properties: {
           id: route.routeId,
           label: route.label,
+          routeKind: index === 0 ? 'outbound' : 'alternative',
           isRecommended: index === 0,
           isSelected: route.routeId === selectedOsrmRouteId,
           strokeColor:
             route.routeId === selectedOsrmRouteId || index === 0
-              ? '#0f6b6b'
+              ? '#0d9488'
               : '#64748b',
           source: route.source,
         },

@@ -12,6 +12,7 @@ import {
   RegionalDemandSummary,
   useFreightData,
 } from '@/features/freight-demand';
+import { formatPickupWindow } from '@/utils';
 import type { FreightOpportunity } from '@/types';
 
 /**
@@ -82,6 +83,31 @@ export function FreightDemand() {
           demandGeoJson={demandGeoJson}
           selectedDestinationGeoJson={selectedDestinationGeoJson}
           selectedFreightId={selectedFreightId}
+          selectedFreightDetails={
+            selectedFreight
+              ? {
+                  id: selectedFreight.id,
+                  origin: selectedFreight.origin,
+                  destination: selectedFreight.destination,
+                  cargoCategory: selectedFreight.cargoCategory,
+                  weightKg: selectedFreight.weightKg,
+                  quotedRevenueInr: selectedFreight.quotedRevenueInr,
+                  availabilityStatus: selectedFreight.availabilityStatus,
+                  pickupWindowLabel: formatPickupWindow(
+                    selectedFreight.pickupWindowStart,
+                    selectedFreight.pickupWindowEnd,
+                  ),
+                  dataSourceLabel: selectedFreight.dataSource,
+                  isSynthetic: selectedFreight.isSynthetic,
+                }
+              : null
+          }
+          onPlanSelectedFreight={(id) => {
+            const target = opportunities.find((f) => f.id === id);
+            if (target) {
+              handlePlanShipment(target);
+            }
+          }}
           layerVisibility={layerVisibility}
           focusTarget={focusTarget}
           regions={REGION_DEFINITIONS}

@@ -1,6 +1,8 @@
-# VahaniQ — Frontend (Phase 02 Interactive Map & Freight Demand)
+# Fleet AI — Frontend
 
-Modular React + TypeScript frontend for **VahaniQ**, an AI-powered linehaul transportation and fleet optimization platform covering **Anakapalli**, **Visakhapatnam**, and **Hyderabad**.
+*Every Mile. Optimized.* — *Human Expertise. AI Intelligence. Mathematical Precision.*
+
+Modular React + TypeScript frontend for **Fleet AI**, an AI-powered linehaul transportation and fleet optimization platform covering **Anakapalli**, **Visakhapatnam**, and **Hyderabad**.
 
 > **Current phase:** **Phase 02 — Interactive Map & Freight Demand Visualization**. Fleet allocation optimization, route simulation, financial recalculation, and voice AI integration remain pending subsequent phases.
 
@@ -19,8 +21,9 @@ Copy `.env.example` to `.env` for local overrides:
 ```env
 VITE_API_BASE_URL=http://localhost:5000/api/v1
 VITE_DATA_MODE=mock
-VITE_APP_NAME=VahaniQ
-VITE_MAP_STYLE_URL=https://tiles.openfreemap.org/styles/liberty
+VITE_APP_NAME=Fleet AI
+VITE_MAP_STYLE_URL=https://tiles.openfreemap.org/styles/positron
+VITE_MAP_DARK_STYLE_URL=https://tiles.openfreemap.org/styles/dark
 ```
 
 - `VITE_DATA_MODE=mock` serves the deterministic synthetic freight dataset (`src/services/mocks/freight.mock.ts`).

@@ -172,6 +172,40 @@ export function SimulationWorkspace() {
             selectedFreightId={currentRequest.shipment.shipmentId}
             vehicleGeoJson={vehicleGeoJson}
             routeGeoJson={routeGeoJson}
+            routeSummaryOverlay={
+              inspectedStrategy
+                ? {
+                    strategyLabel: inspectedStrategy.strategyId,
+                    distanceKm: inspectedStrategy.distanceKm,
+                    durationMinutes: inspectedStrategy.travelDurationMinutes,
+                    expenditureInr: inspectedStrategy.modeledExpenditureInr,
+                    contributionInr: inspectedStrategy.estimatedContributionInr,
+                    provenanceLabel: inspectedStrategy.isSyntheticMetrics
+                      ? 'Synthetic fixture · Not live'
+                      : inspectedStrategy.dataProvenance,
+                    comparison:
+                      previousResponse?.recommendedStrategy &&
+                      previousResponse.recommendedStrategy.strategyId !==
+                        inspectedStrategy.strategyId
+                        ? {
+                            previousLabel:
+                              previousResponse.recommendedStrategy.strategyId,
+                            previousCostInr:
+                              previousResponse.recommendedStrategy
+                                .modeledExpenditureInr,
+                            costDeltaInr:
+                              inspectedStrategy.modeledExpenditureInr -
+                              previousResponse.recommendedStrategy
+                                .modeledExpenditureInr,
+                            durationDeltaMinutes:
+                              inspectedStrategy.travelDurationMinutes -
+                              previousResponse.recommendedStrategy
+                                .travelDurationMinutes,
+                          }
+                        : null,
+                  }
+                : null
+            }
             layerVisibility={layerVisibility}
             focusTarget={focusTarget}
             onToggleLayer={(key) =>

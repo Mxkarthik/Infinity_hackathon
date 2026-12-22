@@ -9,7 +9,8 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
-import { appConfig, navigationItems } from '@/config';
+import { BrandLogo } from '@/components/ui';
+import { navigationItems } from '@/config';
 import { useAppStore } from '@/stores';
 import type { NavItemConfig } from '@/types';
 import { cn } from '@/utils';
@@ -124,10 +125,7 @@ export function Sidebar() {
           />
           <aside className="relative flex w-64 max-w-[80vw] flex-col bg-[var(--surface-sidebar)] shadow-[var(--shadow-elevated)]">
             <div className="flex h-[var(--header-height)] items-center justify-between border-b border-[var(--border-subtle)] px-4">
-              <span className="text-lg font-bold tracking-tight text-[var(--text-primary)]">
-                {appConfig.namePrefix}
-                <span className="text-[var(--color-teal-700)]">{appConfig.nameAccent}</span>
-              </span>
+              <BrandLogo />
               <button
                 type="button"
                 onClick={() => setMobileNavOpen(false)}

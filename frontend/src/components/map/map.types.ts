@@ -1,10 +1,32 @@
 import type { FeatureCollection, LineString, MultiLineString, Point } from 'geojson';
 import type { CorridorHub, FreightAvailabilityStatus } from '@/types';
+import type { MapAppearance } from './theme/mapTheme.tokens';
 
 /** GeoJSON coordinate order: [longitude, latitude] */
 export type LngLatTuple = readonly [longitude: number, latitude: number];
 
 export type MapRegionId = 'all' | CorridorHub;
+
+export type MapTheme = MapAppearance;
+
+export type RouteVisualKind =
+  | 'outbound'
+  | 'alternative'
+  | 'previous'
+  | 'proposed'
+  | 'return'
+  | 'infeasible';
+
+/**
+ * Reserved extension points for future external integrations (no fabricated data).
+ * Do not populate with synthetic live traffic or toll charges.
+ */
+export type FutureMapOverlaySlot =
+  | 'traffic'
+  | 'incidents'
+  | 'tolls'
+  | 'truck_restrictions'
+  | 'fuel_stops';
 
 export interface RegionDefinition {
   readonly id: MapRegionId;
@@ -54,8 +76,38 @@ export interface RouteFeatureProperties {
   label: string;
   isRecommended?: boolean;
   isSelected?: boolean;
+  routeKind?: RouteVisualKind;
   strokeColor?: string;
   source?: string;
+}
+
+export interface SelectedFreightPopupDetails {
+  id: string;
+  origin: string;
+  destination: string;
+  cargoCategory: string;
+  weightKg: number;
+  quotedRevenueInr: number;
+  availabilityStatus: FreightAvailabilityStatus;
+  pickupWindowLabel?: string;
+  dataSourceLabel?: string;
+  verificationStatus?: string;
+  isSynthetic: boolean;
+}
+
+export interface RouteSummaryOverlayData {
+  strategyLabel: string;
+  distanceKm: number;
+  durationMinutes: number;
+  expenditureInr: number;
+  contributionInr?: number | null;
+  provenanceLabel: string;
+  comparison?: {
+    previousCostInr: number;
+    costDeltaInr: number;
+    durationDeltaMinutes: number;
+    previousLabel?: string;
+  } | null;
 }
 
 export type FreightFeatureCollection = FeatureCollection<Point, FreightFeatureProperties>;
@@ -99,12 +151,18 @@ export interface MapViewProps {
   initialCenter: LngLatTuple;
   initialZoom: number;
   styleUrl?: string;
+  darkStyleUrl?: string;
+  mapTheme?: MapTheme;
+  onMapThemeChange?: (theme: MapTheme) => void;
   freightGeoJson: FreightFeatureCollection;
   demandGeoJson?: DemandFeatureCollection;
   vehicleGeoJson?: VehicleFeatureCollection;
   routeGeoJson?: RouteFeatureCollection;
   selectedDestinationGeoJson?: DestinationFeatureCollection;
   selectedFreightId?: string | null;
+  selectedFreightDetails?: SelectedFreightPopupDetails | null;
+  routeSummaryOverlay?: RouteSummaryOverlayData | null;
+  onPlanSelectedFreight?: (freightId: string) => void;
   layerVisibility?: MapLayerVisibility;
   focusTarget?: MapFocusTarget | null;
   regions?: readonly RegionDefinition[];
