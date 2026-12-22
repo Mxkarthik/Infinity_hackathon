@@ -801,6 +801,7 @@ function createVoiceOrchestrator({
   }
 
   return {
+    finalizeResponse,
     handleAudioTurn,
     handleTextTurn,
     handleConfirm,
