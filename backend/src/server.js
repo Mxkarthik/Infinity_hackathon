@@ -9,6 +9,16 @@ const { createIdempotencyStore } = require("./voice/idempotencyStore");
 const { resolveRoutingEngine } = require("./voice/routingAdapter");
 const { createVoiceOrchestrator } = require("./voice/orchestrator");
 const { createVoiceRouter } = require("./voice/voiceRouter");
+const { createOptimizationRouter } = require("./optimization/optimizationRouter");
+const { createOptimizationService } = require("./optimization/optimizationService");
+
+const { createDemandService } = require("./demand/demandService");
+const { createDemandRouter } = require("./demand/demandRouter");
+
+const { createStrategyService } = require("./strategy/strategyService");
+const { createStrategyRouter } = require("./strategy/strategyRouter");
+
+const { createVoiceOptimizationRouter } = require("./integration/voiceOptimization/voiceOptimizationRouter");
 
 function parseAllowedOrigins() {
   const raw = process.env.ALLOWED_ORIGINS;
@@ -25,6 +35,27 @@ function createApp(deps = {}) {
   app.use(cors({ origin: parseAllowedOrigins() }));
   app.use(express.json({ limit: "1mb" }));
 
+  const optimizationService = deps.optimizationService || createOptimizationService({
+    routingService: deps.routingService,
+    resolveQuotation: deps.resolveQuotation,
+    tollService: deps.tollService,
+    financialService: deps.financialService,
+    fleetEvidence: deps.fleetEvidence,
+    searchLimits: deps.searchLimits,
+    now: deps.now,
+  });
+  app.use("/api/v1/optimization", createOptimizationRouter(optimizationService));
+
+  const strategies = createStrategyService({
+    optimization: optimizationService,
+    repository: deps.strategyRepository,
+    resolveFleetEvidence: deps.resolveFleetEvidence ?? (deps.fleetEvidence ? () => deps.fleetEvidence : undefined),
+    now: deps.now,
+  });
+
+  const demand = deps.demandService || createDemandService({ records: deps.demandRecords, now: deps.now });
+  app.use("/api/v1/demand", createDemandRouter(demand));
+
   const sessionStore = deps.sessionStore || createSessionStore();
   const idempotencyStore = deps.idempotencyStore || createIdempotencyStore();
   const sarvamClient = deps.sarvamClient || createSarvamClient();
@@ -39,6 +70,12 @@ function createApp(deps = {}) {
       routingEngine,
       logger: deps.logger || console,
     });
+
+  const strategyVoice = createVoiceOptimizationRouter({
+    strategies, demand, sarvamClient, finalizeResponse: orchestrator.finalizeResponse,
+    interpreter: deps.strategyInterpreter, now: deps.now, pendingTtlMs: deps.strategyPendingTtlMs,
+  });
+  app.use("/api/v1/strategies", createStrategyRouter(strategies, deps.strategyDemoToken, strategyVoice));
 
   app.get("/health", (_req, res) => {
     res.json({ status: "ok" });
