@@ -135,4 +135,9 @@ const PlanningRequestSchema = z.strictObject({
   path: ["demand", "confirmedCargoKg"], message: "Confirmed demand must match shipment weight.",
 });
 
-module.exports = { PlanningRequestSchema };
+const { MAX_VEHICLES } = require("./assignmentSolver");
+const Single = PlanningRequestSchema.refine(p => p.vehicleCandidates.length <= MAX_VEHICLES &&
+  new Set(p.vehicleCandidates.map(v => v.vehicleId)).size === p.vehicleCandidates.length,
+  { path: ["vehicleCandidates"], message: "Use at most ten distinct vehicles per shipment." });
+
+module.exports = { PlanningRequestSchema, Single };

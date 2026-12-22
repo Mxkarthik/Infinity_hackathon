@@ -15,6 +15,9 @@ const { createOptimizationService } = require("./optimization/optimizationServic
 const { createDemandService } = require("./demand/demandService");
 const { createDemandRouter } = require("./demand/demandRouter");
 
+const { createStrategyService } = require("./strategy/strategyService");
+const { createStrategyRouter } = require("./strategy/strategyRouter");
+
 function parseAllowedOrigins() {
   const raw = process.env.ALLOWED_ORIGINS;
   if (!raw || !raw.trim()) return true; // Permissive default for local hackathon dev
@@ -40,6 +43,14 @@ function createApp(deps = {}) {
     now: deps.now,
   });
   app.use("/api/v1/optimization", createOptimizationRouter(optimizationService));
+
+  const strategies = createStrategyService({
+    optimization: optimizationService,
+    repository: deps.strategyRepository,
+    resolveFleetEvidence: deps.resolveFleetEvidence ?? (deps.fleetEvidence ? () => deps.fleetEvidence : undefined),
+    now: deps.now,
+  });
+  app.use("/api/v1/strategies", createStrategyRouter(strategies, deps.strategyDemoToken));
 
   const demand = deps.demandService || createDemandService({ records: deps.demandRecords, now: deps.now });
   app.use("/api/v1/demand", createDemandRouter(demand));

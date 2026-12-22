@@ -69,7 +69,7 @@ function createOptimizationService(dependencies = {}) {
     return { requestId: plan.requestId, evaluatedAtIso: evaluationTime, locations, candidates };
   }
 
-  function evaluate(request) {
+  function evaluateWithFleet(request, fleet) {
     const timestamp = () => new Date(now()).toISOString();
     if (!fleet?.length) return simulation(request, null, timestamp());
     return buildCandidates(request, fleet, preview, now).then(finalize => {
@@ -77,6 +77,8 @@ function createOptimizationService(dependencies = {}) {
       return simulation(request, finalize(at), new Date(at).toISOString());
     });
   }
+
+  const evaluate = request => evaluateWithFleet(request, fleet);
 
   async function allocate({ requests }) {
     const pending = await Promise.all(requests.map(request => buildCandidates(request, fleet ?? [], preview, now)));
@@ -95,7 +97,7 @@ function createOptimizationService(dependencies = {}) {
   }
 
   return {
-    evaluate, preview, allocate, reevaluate: evaluate,
+    evaluate, evaluateWithFleet, preview, allocate, reevaluate: evaluate,
     evaluateVehicle: (input) => finance.evaluateVehicle(input),
   };
 }

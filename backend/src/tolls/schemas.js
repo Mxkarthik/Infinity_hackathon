@@ -27,4 +27,4 @@ const Coverage = z.strictObject({
   plazaIds: z.array(id).min(1), grossVehicleWeightKg: z.int().positive(),
 });
 
-module.exports = { TollOptions, Tariff, Coverage };
+module.exports = { ManualToll: manual, TollOptions, Tariff, Coverage };
