@@ -276,7 +276,7 @@ export function FloatingFreightExplorer({
                 Freight Explorer
               </h2>
               <p className="truncate text-[11px] text-[#64748b]">
-                {countLabel} · {dataMode === 'api' ? 'Live API' : 'Synthetic demo'}
+                {countLabel} · {dataMode === 'api' ? 'Live API' : 'Market benchmarks'}
               </p>
             </div>
           </div>

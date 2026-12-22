@@ -14,6 +14,10 @@ import type {
 } from '../map.types';
 import { MAP_FOUNDATION_TOKENS } from '../theme/mapTheme.tokens';
 import { ensureMapMarkerIcons, MAP_ICON_IDS } from '../utils/markerIcons';
+import {
+  ensureTruckMarkerIcons,
+  TRUCK_MARKER_ICON_IDS,
+} from '../utils/truckMarkerIcons';
 
 export interface FreightHoverInfo {
   properties: FreightFeatureProperties;
@@ -32,6 +36,7 @@ export interface FreightLayerProps {
   visible: boolean;
   onSelectFreight?: (freightId: string | null) => void;
   onHoverFreight?: (info: FreightHoverInfo | null) => void;
+  markerVariant?: 'badge' | 'truck3d';
 }
 
 const CLUSTER_HALO_LAYER_ID = 'fleetai-freight-cluster-halo';
@@ -65,6 +70,18 @@ const STATUS_ICON_EXPRESSION: ExpressionSpecification = [
   MAP_ICON_IDS.freightUnavailable,
 ];
 
+const TRUCK_STATUS_ICON_EXPRESSION: ExpressionSpecification = [
+  'match',
+  ['get', 'availabilityStatus'],
+  'confirmed',
+  TRUCK_MARKER_ICON_IDS.confirmed,
+  'available',
+  TRUCK_MARKER_ICON_IDS.available,
+  'unconfirmed',
+  TRUCK_MARKER_ICON_IDS.unconfirmed,
+  TRUCK_MARKER_ICON_IDS.available,
+];
+
 function prefersReducedMotion(): boolean {
   return (
     typeof window !== 'undefined' &&
@@ -88,6 +105,7 @@ export function FreightLayer({
   visible,
   onSelectFreight,
   onHoverFreight,
+  markerVariant = 'badge',
 }: FreightLayerProps) {
   const onSelectFreightRef = useRef(onSelectFreight);
   const onHoverFreightRef = useRef(onHoverFreight);
@@ -123,14 +141,21 @@ export function FreightLayer({
     }
 
     ensureMapMarkerIcons(map);
+    if (markerVariant === 'truck3d') {
+      ensureTruckMarkerIcons(map, () => {
+        if (map.getStyle()) {
+          map.triggerRepaint();
+        }
+      });
+    }
 
     if (!map.getSource(MAP_SOURCE_IDS.freight)) {
       map.addSource(MAP_SOURCE_IDS.freight, {
         type: 'geojson',
         data: dataRef.current,
         cluster: true,
-        clusterMaxZoom: 12,
-        clusterRadius: 42,
+        clusterMaxZoom: markerVariant === 'truck3d' ? 9 : 12,
+        clusterRadius: markerVariant === 'truck3d' ? 46 : 42,
       });
     }
 
@@ -151,8 +176,10 @@ export function FreightLayer({
     const isDark = mapTheme === 'dark';
     const foundation = MAP_FOUNDATION_TOKENS[mapTheme];
 
-    // 1. Soft concentric outer ring around freight clusters
-    if (!map.getLayer(CLUSTER_HALO_LAYER_ID)) {
+    const isTruck3d = markerVariant === 'truck3d';
+
+    // 1. Soft concentric outer ring around freight clusters (badge variant only)
+    if (!isTruck3d && !map.getLayer(CLUSTER_HALO_LAYER_ID)) {
       map.addLayer({
         id: CLUSTER_HALO_LAYER_ID,
         type: 'circle',
@@ -166,43 +193,87 @@ export function FreightLayer({
       });
     }
 
-    // 2. Inner cluster badge (30–42px diameter)
+    // 2. Cluster badge: 3D truck inside translucent circle (truck3d) OR classic numbered circle (badge)
     if (!map.getLayer(MAP_LAYER_IDS.freightClusters)) {
-      map.addLayer({
-        id: MAP_LAYER_IDS.freightClusters,
-        type: 'circle',
-        source: MAP_SOURCE_IDS.freight,
-        filter: ['has', 'point_count'],
-        paint: {
-          'circle-color': foundation.clusterFill,
-          'circle-radius': ['step', ['get', 'point_count'], 15, 4, 18, 10, 21],
-          'circle-stroke-width': 2,
-          'circle-stroke-color': foundation.clusterStroke,
-          'circle-opacity': 0.96,
-        },
-      });
+      if (isTruck3d) {
+        map.addLayer({
+          id: MAP_LAYER_IDS.freightClusters,
+          type: 'symbol',
+          source: MAP_SOURCE_IDS.freight,
+          filter: ['has', 'point_count'],
+          layout: {
+            'icon-image': TRUCK_MARKER_ICON_IDS.cluster,
+            'icon-size': ['step', ['get', 'point_count'], 0.88, 4, 0.96, 10, 1.04],
+            'icon-allow-overlap': true,
+            'icon-ignore-placement': true,
+            'icon-pitch-alignment': 'viewport',
+            'icon-rotation-alignment': 'viewport',
+          },
+        });
+      } else {
+        map.addLayer({
+          id: MAP_LAYER_IDS.freightClusters,
+          type: 'circle',
+          source: MAP_SOURCE_IDS.freight,
+          filter: ['has', 'point_count'],
+          paint: {
+            'circle-color': foundation.clusterFill,
+            'circle-radius': ['step', ['get', 'point_count'], 15, 4, 18, 10, 21],
+            'circle-stroke-width': 2,
+            'circle-stroke-color': foundation.clusterStroke,
+            'circle-opacity': 0.96,
+          },
+        });
+      }
     }
 
-    // 3. Actual freight record count
+    // 3. Compact cluster count badge (upper-right pill for truck3d, centered for badge)
     if (!map.getLayer(MAP_LAYER_IDS.freightClusterCount)) {
-      map.addLayer({
-        id: MAP_LAYER_IDS.freightClusterCount,
-        type: 'symbol',
-        source: MAP_SOURCE_IDS.freight,
-        filter: ['has', 'point_count'],
-        layout: {
-          'text-field': ['get', 'point_count_abbreviated'],
-          'text-font': ['Noto Sans Regular'],
-          'text-size': 12,
-          'text-allow-overlap': true,
-        },
-        paint: {
-          'text-color': '#ffffff',
-        },
-      });
+      if (isTruck3d) {
+        map.addLayer({
+          id: MAP_LAYER_IDS.freightClusterCount,
+          type: 'symbol',
+          source: MAP_SOURCE_IDS.freight,
+          filter: ['has', 'point_count'],
+          layout: {
+            'icon-image': TRUCK_MARKER_ICON_IDS.countBadge,
+            'icon-size': 0.92,
+            'icon-offset': [19, -19],
+            'icon-allow-overlap': true,
+            'icon-ignore-placement': true,
+            'icon-pitch-alignment': 'viewport',
+            'icon-rotation-alignment': 'viewport',
+            'text-field': ['get', 'point_count_abbreviated'],
+            'text-font': ['Noto Sans Regular'],
+            'text-size': 10.5,
+            'text-offset': [1.65, -1.65],
+            'text-allow-overlap': true,
+            'text-ignore-placement': true,
+          },
+          paint: {
+            'text-color': '#ffffff',
+          },
+        });
+      } else {
+        map.addLayer({
+          id: MAP_LAYER_IDS.freightClusterCount,
+          type: 'symbol',
+          source: MAP_SOURCE_IDS.freight,
+          filter: ['has', 'point_count'],
+          layout: {
+            'text-field': ['get', 'point_count_abbreviated'],
+            'text-font': ['Noto Sans Regular'],
+            'text-size': 12,
+            'text-allow-overlap': true,
+          },
+          paint: {
+            'text-color': '#ffffff',
+          },
+        });
+      }
     }
 
-    // 4. Unclustered package markers
+    // 4. Unclustered markers (miniature 3D truck inside translucent circle vs package badge)
     if (!map.getLayer(MAP_LAYER_IDS.freightUnclustered)) {
       map.addLayer({
         id: MAP_LAYER_IDS.freightUnclustered,
@@ -210,15 +281,17 @@ export function FreightLayer({
         source: MAP_SOURCE_IDS.freight,
         filter: ['!', ['has', 'point_count']],
         layout: {
-          'icon-image': STATUS_ICON_EXPRESSION,
-          'icon-size': 0.9,
+          'icon-image': isTruck3d ? TRUCK_STATUS_ICON_EXPRESSION : STATUS_ICON_EXPRESSION,
+          'icon-size': isTruck3d ? 0.84 : 0.9,
           'icon-allow-overlap': true,
           'icon-ignore-placement': true,
+          'icon-pitch-alignment': 'viewport',
+          'icon-rotation-alignment': 'viewport',
         },
       });
     }
 
-    // 5. Compact freight ID label
+    // 5. Compact freight ID label (avoids duplicating basemap city names)
     if (!map.getLayer(MAP_LAYER_IDS.freightUnclusteredLabel)) {
       map.addLayer({
         id: MAP_LAYER_IDS.freightUnclusteredLabel,
@@ -229,9 +302,10 @@ export function FreightLayer({
           'text-field': ['get', 'id'],
           'text-font': ['Noto Sans Regular'],
           'text-size': 10,
-          'text-offset': [0, -1.7],
-          'text-anchor': 'bottom',
+          'text-offset': isTruck3d ? [0, 1.95] : [0, -1.7],
+          'text-anchor': isTruck3d ? 'top' : 'bottom',
           'text-allow-overlap': false,
+          'text-padding': 4,
         },
         paint: {
           'text-color': foundation.primaryLabel,
@@ -286,10 +360,12 @@ export function FreightLayer({
         type: 'symbol',
         source: MAP_SOURCE_IDS.freightHighlight,
         layout: {
-          'icon-image': MAP_ICON_IDS.freightSelected,
-          'icon-size': 1.0,
+          'icon-image': isTruck3d ? TRUCK_MARKER_ICON_IDS.selected : MAP_ICON_IDS.freightSelected,
+          'icon-size': isTruck3d ? 0.94 : 1.0,
           'icon-allow-overlap': true,
           'icon-ignore-placement': true,
+          'icon-pitch-alignment': 'viewport',
+          'icon-rotation-alignment': 'viewport',
         },
       });
     }
@@ -435,7 +511,7 @@ export function FreightLayer({
         map.removeSource(MAP_SOURCE_IDS.freight);
       }
     };
-  }, [map, isLoaded, styleVersion, mapTheme]);
+  }, [map, isLoaded, styleVersion, mapTheme, markerVariant]);
 
   useEffect(() => {
     if (!map || !isLoaded || styleVersion === 0) {

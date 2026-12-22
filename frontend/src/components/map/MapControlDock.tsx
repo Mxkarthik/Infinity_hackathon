@@ -11,6 +11,7 @@ import {
   Minus,
   Moon,
   Plus,
+  Search,
   SlidersHorizontal,
   Sun,
   X,
@@ -26,6 +27,7 @@ import type {
 export interface MapControlDockProps {
   regions?: readonly RegionDefinition[];
   selectedRegion?: MapRegionId;
+  searchableRegions?: boolean;
   layerVisibility: MapLayerVisibility;
   mapTheme: MapTheme;
   isFullscreen: boolean;
@@ -55,6 +57,7 @@ type OpenPopover = 'region' | 'layers' | null;
 export function MapControlDock({
   regions,
   selectedRegion = 'all',
+  searchableRegions = false,
   layerVisibility,
   mapTheme,
   isFullscreen,
@@ -72,6 +75,7 @@ export function MapControlDock({
 }: MapControlDockProps) {
   const [openPopover, setOpenPopover] = useState<OpenPopover>(null);
   const [mobileExpanded, setMobileExpanded] = useState(false);
+  const [regionQuery, setRegionQuery] = useState('');
   const regionTriggerRef = useRef<HTMLButtonElement | null>(null);
   const layersTriggerRef = useRef<HTMLButtonElement | null>(null);
   const dockRef = useRef<HTMLDivElement | null>(null);
@@ -82,6 +86,38 @@ export function MapControlDock({
     regions?.find((r) => r.id === selectedRegion)?.shortLabel ??
     regions?.find((r) => r.id === selectedRegion)?.label ??
     'All Regions';
+
+  const normalizedRegionQuery = regionQuery.trim().toLowerCase();
+  const visibleRegions = (regions ?? []).filter((region) => {
+    if (!searchableRegions || !normalizedRegionQuery) return true;
+    const haystack = [
+      region.label,
+      region.shortLabel,
+      region.groupLabel,
+      region.stateLabel,
+      String(region.id),
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
+    return haystack.includes(normalizedRegionQuery);
+  });
+
+  // Group regions preserving order of appearance when searchableRegions is enabled
+  const groupedRegions: Array<{ groupLabel: string; items: RegionDefinition[] }> = [];
+  if (searchableRegions) {
+    const groupIndexByName = new Map<string, number>();
+    for (const region of visibleRegions) {
+      const group = region.groupLabel ?? 'Regions';
+      const existingIdx = groupIndexByName.get(group);
+      if (existingIdx === undefined) {
+        groupIndexByName.set(group, groupedRegions.length);
+        groupedRegions.push({ groupLabel: group, items: [region] });
+      } else {
+        groupedRegions[existingIdx]?.items.push(region);
+      }
+    }
+  }
 
   // Close popovers on Escape (restoring trigger focus) or outside click
   useEffect(() => {
@@ -244,46 +280,151 @@ export function MapControlDock({
                 role="listbox"
                 aria-label="Select region focus"
                 className={cn(
-                  'absolute right-0 bottom-12 z-30 w-44 rounded-[14px] border p-1.5',
+                  'absolute right-0 bottom-12 z-30 rounded-[14px] border p-1.5',
+                  searchableRegions ? 'w-64' : 'w-44',
                   panelSurface,
                 )}
               >
-                <p
-                  className={cn(
-                    'px-2.5 py-1 text-[10px] font-medium',
-                    isDark ? 'text-slate-400' : 'text-[#64748b]',
-                  )}
-                >
-                  Camera focus region
-                </p>
-                {regions.map((region) => {
-                  const selected = region.id === selectedRegion;
-                  return (
-                    <button
-                      key={region.id}
-                      type="button"
-                      role="option"
-                      aria-selected={selected}
-                      onClick={() => {
-                        onRegionChange(region.id);
-                        setOpenPopover(null);
-                        regionTriggerRef.current?.focus();
-                      }}
+                {searchableRegions ? (
+                  <div className="mb-1.5 px-1 pt-0.5">
+                    <div
                       className={cn(
-                        'flex w-full items-center justify-between rounded-[9px] px-2.5 py-2 text-left text-xs transition-colors',
-                        selected
-                          ? isDark
-                            ? 'bg-[#0f766e] font-semibold text-white'
-                            : 'bg-[#e8f5f1] font-semibold text-[#0f766e]'
-                          : isDark
-                            ? 'text-slate-200 hover:bg-white/10'
-                            : 'text-[#334155] hover:bg-[#f1f5f9]',
+                        'flex items-center gap-1.5 rounded-[9px] border px-2 py-1.5',
+                        isDark
+                          ? 'border-slate-700 bg-slate-900/70 text-slate-100'
+                          : 'border-[#e2e8f0] bg-[#f8fafc] text-[#0f172a]',
                       )}
                     >
-                      <span>{region.label}</span>
-                    </button>
-                  );
-                })}
+                      <Search
+                        className={cn(
+                          'h-3.5 w-3.5 shrink-0',
+                          isDark ? 'text-slate-400' : 'text-[#64748b]',
+                        )}
+                        aria-hidden="true"
+                      />
+                      <input
+                        type="search"
+                        value={regionQuery}
+                        onChange={(e) => setRegionQuery(e.target.value)}
+                        placeholder="Search city or region..."
+                        aria-label="Search city or region"
+                        autoFocus
+                        className="w-full bg-transparent text-xs outline-none placeholder:text-slate-400"
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <p
+                    className={cn(
+                      'px-2.5 py-1 text-[10px] font-medium',
+                      isDark ? 'text-slate-400' : 'text-[#64748b]',
+                    )}
+                  >
+                    Camera focus region
+                  </p>
+                )}
+
+                <div className={cn(searchableRegions && 'max-h-64 overflow-y-auto pr-0.5')}>
+                  {searchableRegions ? (
+                    groupedRegions.length > 0 ? (
+                      groupedRegions.map((group) => (
+                        <div key={group.groupLabel} className="mb-1 last:mb-0">
+                          <p
+                            className={cn(
+                              'px-2.5 pt-1.5 pb-0.5 text-[10px] font-semibold tracking-wide uppercase',
+                              isDark ? 'text-slate-400' : 'text-[#64748b]',
+                            )}
+                          >
+                            {group.groupLabel}
+                          </p>
+                          {group.items.map((region) => {
+                            const selected = region.id === selectedRegion;
+                            return (
+                              <button
+                                key={region.id}
+                                type="button"
+                                role="option"
+                                aria-selected={selected}
+                                onClick={() => {
+                                  onRegionChange(region.id);
+                                  setRegionQuery('');
+                                  setOpenPopover(null);
+                                  regionTriggerRef.current?.focus();
+                                }}
+                                className={cn(
+                                  'flex w-full items-center justify-between gap-2 rounded-[9px] px-2.5 py-1.5 text-left text-xs transition-colors',
+                                  selected
+                                    ? isDark
+                                      ? 'bg-[#0f766e] font-semibold text-white'
+                                      : 'bg-[#e8f5f1] font-semibold text-[#0f766e]'
+                                    : isDark
+                                      ? 'text-slate-200 hover:bg-white/10'
+                                      : 'text-[#334155] hover:bg-[#f1f5f9]',
+                                )}
+                              >
+                                <span className="truncate">{region.label}</span>
+                                {region.stateLabel ? (
+                                  <span
+                                    className={cn(
+                                      'shrink-0 text-[10px]',
+                                      selected
+                                        ? isDark
+                                          ? 'text-teal-100'
+                                          : 'text-[#0f766e]/80'
+                                        : isDark
+                                          ? 'text-slate-400'
+                                          : 'text-[#94a3b8]',
+                                    )}
+                                  >
+                                    {region.stateLabel}
+                                  </span>
+                                ) : null}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ))
+                    ) : (
+                      <p
+                        className={cn(
+                          'px-2.5 py-3 text-center text-xs',
+                          isDark ? 'text-slate-400' : 'text-[#64748b]',
+                        )}
+                      >
+                        No matching city or region
+                      </p>
+                    )
+                  ) : (
+                    regions.map((region) => {
+                      const selected = region.id === selectedRegion;
+                      return (
+                        <button
+                          key={region.id}
+                          type="button"
+                          role="option"
+                          aria-selected={selected}
+                          onClick={() => {
+                            onRegionChange(region.id);
+                            setOpenPopover(null);
+                            regionTriggerRef.current?.focus();
+                          }}
+                          className={cn(
+                            'flex w-full items-center justify-between rounded-[9px] px-2.5 py-2 text-left text-xs transition-colors',
+                            selected
+                              ? isDark
+                                ? 'bg-[#0f766e] font-semibold text-white'
+                                : 'bg-[#e8f5f1] font-semibold text-[#0f766e]'
+                              : isDark
+                                ? 'text-slate-200 hover:bg-white/10'
+                                : 'text-[#334155] hover:bg-[#f1f5f9]',
+                          )}
+                        >
+                          <span>{region.label}</span>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
               </div>
             ) : null}
           </div>

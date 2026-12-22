@@ -73,7 +73,7 @@ export interface FloatingPlanningPanelProps {
 }
 
 const fieldClass =
-  'h-9 w-full rounded-[10px] border border-white/80 bg-white/80 px-2.5 text-xs font-medium text-[#10242d] shadow-[inset_0_1px_2px_rgba(15,49,58,0.04)] focus:border-[#087568] focus:bg-white focus:outline-none';
+  'h-9 w-full rounded-[10px] border border-white/80 bg-white/80 px-2.5 text-[13px] font-medium text-[#10242d] shadow-[inset_0_1px_2px_rgba(15,49,58,0.04)] focus:border-[#087568] focus:bg-white focus:outline-none';
 
 /**
  * Compact glassmorphic left Planning Workspace panel using progressive disclosure:
@@ -208,7 +208,7 @@ export function FloatingPlanningPanel({
         {/* Opportunity selector */}
         {shipmentInputMode === 'existing_freight' ? (
           <label className="block space-y-1">
-            <span className="text-[10.5px] font-semibold text-[#475569]">
+            <span className="text-[12px] font-semibold text-[#475569]">
               Freight Opportunity
             </span>
             <select
@@ -228,7 +228,7 @@ export function FloatingPlanningPanel({
           </label>
         ) : (
           <label className="block space-y-1">
-            <span className="text-[10.5px] font-semibold text-[#475569]">
+            <span className="text-[12px] font-semibold text-[#475569]">
               Shipment ID
             </span>
             <input
@@ -243,7 +243,7 @@ export function FloatingPlanningPanel({
         {/* Category & Weight */}
         <div className="grid grid-cols-[minmax(0,1.45fr)_minmax(0,0.85fr)] gap-2">
           <label className="space-y-1">
-            <span className="text-[10.5px] font-semibold text-[#475569]">
+            <span className="text-[12px] font-semibold text-[#475569]">
               Cargo Category
             </span>
             <select
@@ -265,7 +265,7 @@ export function FloatingPlanningPanel({
           </label>
 
           <label className="space-y-1">
-            <span className="text-[10.5px] font-semibold text-[#475569]">
+            <span className="text-[12px] font-semibold text-[#475569]">
               Weight (t)
             </span>
             <input
@@ -287,8 +287,8 @@ export function FloatingPlanningPanel({
 
         {/* Delivery allowance */}
         <label className="block space-y-1">
-          <span className="flex items-center gap-1 text-[10.5px] font-semibold text-[#475569]">
-            <Clock className="h-3 w-3 text-[#087568]" aria-hidden="true" />
+          <span className="flex items-center gap-1 text-[12px] font-semibold text-[#475569]">
+            <Clock className="h-3.5 w-3.5 text-[#087568]" aria-hidden="true" />
             Delivery Allowance (min)
           </span>
           <input
@@ -310,7 +310,7 @@ export function FloatingPlanningPanel({
         <div className="grid grid-cols-2 gap-2">
           <div className="space-y-1">
             <div className="flex items-center justify-between">
-              <span className="text-[10.5px] font-semibold text-[#475569]">Origin</span>
+              <span className="text-[12px] font-semibold text-[#475569]">Origin</span>
               <button
                 type="button"
                 onClick={() =>
@@ -336,7 +336,7 @@ export function FloatingPlanningPanel({
 
           <div className="space-y-1">
             <div className="flex items-center justify-between">
-              <span className="text-[10.5px] font-semibold text-[#475569]">
+              <span className="text-[12px] font-semibold text-[#475569]">
                 Destination
               </span>
               <button
@@ -369,7 +369,7 @@ export function FloatingPlanningPanel({
 
         {/* Compact Allocation Strategy Switch */}
         <div className="space-y-1">
-          <span className="text-[10.5px] font-semibold text-[#475569]">
+          <span className="text-[12px] font-semibold text-[#475569]">
             Fleet Strategy
           </span>
           <div className="grid grid-cols-3 gap-1 rounded-[10px] border border-white/75 bg-white/55 p-0.5">

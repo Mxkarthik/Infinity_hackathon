@@ -1,5 +1,9 @@
 import { useEffect, useMemo } from 'react';
 import { REGION_BY_ID } from '@/components/map/map.config';
+import {
+  PAN_INDIA_BOUNDS,
+  PAN_INDIA_REGION_BY_ID,
+} from '@/components/map/panIndiaRegions';
 import type { MapFocusTarget } from '@/components/map/map.types';
 import {
   computeFreightBounds,
@@ -21,7 +25,7 @@ import {
  * Coordinates freight dataset loading, pure selector derivations, GeoJSON
  * conversions, and map viewport focus commands outside MapView.
  */
-export function useFreightData() {
+export function useFreightData(viewportMode: 'pilot' | 'india' = 'pilot') {
   const opportunities = useFreightStore((s) => s.opportunities);
   const selectedFreightId = useFreightStore((s) => s.selectedFreightId);
   const selectedShipmentForPlanning = useFreightStore(
@@ -122,6 +126,15 @@ export function useFreightData() {
     }
 
     if (focusKind === 'reset' || (focusKind === 'region' && selectedRegion === 'all')) {
+      if (viewportMode === 'india') {
+        return {
+          kind: 'bounds',
+          bounds: PAN_INDIA_BOUNDS,
+          padding: 48,
+          maxZoom: 4.8,
+          requestId: focusRequestId,
+        };
+      }
       const bounds = computeFreightBounds(
         filteredOpportunities.length > 0 ? filteredOpportunities : opportunities,
       );
@@ -159,7 +172,12 @@ export function useFreightData() {
           };
         }
       }
-      const regionDef = REGION_BY_ID[selectedRegion];
+      const regionDef =
+        (viewportMode === 'india'
+          ? PAN_INDIA_REGION_BY_ID[selectedRegion]
+          : undefined) ??
+        REGION_BY_ID[selectedRegion] ??
+        REGION_BY_ID.all;
       return {
         kind: 'point',
         center: regionDef.center,
@@ -170,6 +188,7 @@ export function useFreightData() {
 
     return null;
   }, [
+    viewportMode,
     focusRequestId,
     focusKind,
     selectedFreight,
