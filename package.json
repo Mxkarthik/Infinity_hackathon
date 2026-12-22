@@ -1,0 +1,20 @@
+{
+  "name": "infinity_hackathon",
+  "version": "1.0.0",
+  "description": "",
+  "homepage": "https://github.com/Mxkarthik/Infinity_hackathon#readme",
+  "bugs": {
+    "url": "https://github.com/Mxkarthik/Infinity_hackathon/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Mxkarthik/Infinity_hackathon.git"
+  },
+  "license": "ISC",
+  "author": "",
+  "type": "commonjs",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  }
+}
