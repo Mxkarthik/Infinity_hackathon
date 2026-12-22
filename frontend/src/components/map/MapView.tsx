@@ -48,6 +48,9 @@ export function MapView({
   regions,
   selectedRegion,
   onSelectFreight,
+  onSelectVehicle,
+  onMapClickCoordinates,
+  isPickingCoordinates = false,
   onRegionChange,
   onToggleLayer,
   onResetViewport,
@@ -72,6 +75,36 @@ export function MapView({
     onMapReady,
     onMapError,
   });
+
+  const onMapClickRef = useRef(onMapClickCoordinates);
+
+  useEffect(() => {
+    onMapClickRef.current = onMapClickCoordinates;
+  }, [onMapClickCoordinates]);
+
+  // Attach optional map-click coordinate picker (used in manual shipment planning)
+  useEffect(() => {
+    if (!map || !isLoaded || !isPickingCoordinates) {
+      return;
+    }
+
+    const canvas = map.getCanvas();
+    const prevCursor = canvas.style.cursor;
+    canvas.style.cursor = 'crosshair';
+
+    const handleMapClick = (event: { lngLat: { lng: number; lat: number } }) => {
+      const { lng, lat } = event.lngLat;
+      if (isValidLngLat(lng, lat)) {
+        onMapClickRef.current?.([Number(lng.toFixed(5)), Number(lat.toFixed(5))]);
+      }
+    };
+
+    map.on('click', handleMapClick);
+    return () => {
+      map.off('click', handleMapClick);
+      canvas.style.cursor = prevCursor;
+    };
+  }, [map, isLoaded, isPickingCoordinates]);
 
   // Track browser fullscreen transitions (including Escape key exit)
   useEffect(() => {
@@ -196,6 +229,7 @@ export function MapView({
         isLoaded={isLoaded}
         data={vehicleGeoJson}
         visible={layerVisibility.vehicles}
+        onSelectVehicle={onSelectVehicle}
       />
       <FreightLayer
         map={map}
@@ -221,6 +255,7 @@ export function MapView({
           onToggleFullscreen={handleToggleFullscreen}
           onRegionChange={onRegionChange}
           onToggleLayer={onToggleLayer}
+          showVehicleToggle={vehicleGeoJson.features.length > 0}
           onToggleLegend={() => setIsLegendOpen((prev) => !prev)}
         />
       ) : null}

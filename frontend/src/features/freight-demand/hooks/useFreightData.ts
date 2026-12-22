@@ -1,13 +1,13 @@
 import { useEffect, useMemo } from 'react';
+import { REGION_BY_ID } from '@/components/map/map.config';
+import type { MapFocusTarget } from '@/components/map/map.types';
 import {
   computeFreightBounds,
   demandToGeoJson,
   freightToGeoJson,
-  REGION_BY_ID,
   selectedDestinationToGeoJson,
   toValidLngLat,
-  type MapFocusTarget,
-} from '@/components/map';
+} from '@/components/map/utils/geojson';
 import {
   hasActiveFilters,
   selectCargoCategories,

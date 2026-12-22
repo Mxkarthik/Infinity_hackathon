@@ -7,6 +7,7 @@ import {
   Minus,
   Plus,
   Radio,
+  Truck,
 } from 'lucide-react';
 import { cn } from '@/utils';
 import type {
@@ -27,6 +28,7 @@ export interface MapControlsProps {
   onToggleFullscreen: () => void;
   onRegionChange?: (region: MapRegionId) => void;
   onToggleLayer?: (layerKey: keyof MapLayerVisibility) => void;
+  showVehicleToggle?: boolean;
   onToggleLegend: () => void;
 }
 
@@ -42,6 +44,7 @@ export function MapControls({
   onToggleFullscreen,
   onRegionChange,
   onToggleLayer,
+  showVehicleToggle = false,
   onToggleLegend,
 }: MapControlsProps) {
   return (
@@ -113,6 +116,23 @@ export function MapControls({
               <Radio className="h-3.5 w-3.5" aria-hidden="true" />
               Demand
             </button>
+            {showVehicleToggle ? (
+              <button
+                type="button"
+                onClick={() => onToggleLayer('vehicles')}
+                aria-pressed={layerVisibility.vehicles}
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] px-2.5 py-1 text-[11px] font-medium transition-colors',
+                  'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-teal-700)]',
+                  layerVisibility.vehicles
+                    ? 'bg-[var(--color-teal-50)] text-[var(--color-teal-700)]'
+                    : 'text-[var(--text-muted)] hover:bg-[var(--surface-muted)]',
+                )}
+              >
+                <Truck className="h-3.5 w-3.5" aria-hidden="true" />
+                Fleet
+              </button>
+            ) : null}
           </div>
         ) : null}
       </div>

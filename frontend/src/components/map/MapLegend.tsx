@@ -45,6 +45,34 @@ export function MapLegend({ layerVisibility }: MapLegendProps) {
         </ul>
       ) : null}
 
+      {layerVisibility.vehicles ? (
+        <div
+          className={
+            layerVisibility.freight || layerVisibility.demand
+              ? 'mt-2 border-t border-[var(--border-subtle)] pt-2'
+              : ''
+          }
+        >
+          <p className="mb-1 text-[10px] font-semibold tracking-wide text-[var(--text-muted)] uppercase">
+            Fleet Candidates
+          </p>
+          <ul className="space-y-1 text-[var(--text-secondary)]">
+            <li className="flex items-center gap-2">
+              <span className="h-2.5 w-2.5 rounded-full bg-[#059669]" aria-hidden="true" />
+              <span>Eligible vehicle</span>
+            </li>
+            <li className="flex items-center gap-2">
+              <span className="h-2.5 w-2.5 rounded-full bg-[#d97706]" aria-hidden="true" />
+              <span>Pending verification</span>
+            </li>
+            <li className="flex items-center gap-2">
+              <span className="h-2.5 w-2.5 rounded-full bg-[#dc2626]" aria-hidden="true" />
+              <span>Incompatible / unavailable</span>
+            </li>
+          </ul>
+        </div>
+      ) : null}
+
       {layerVisibility.demand ? (
         <div
           className={

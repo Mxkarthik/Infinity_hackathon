@@ -1,5 +1,6 @@
 import { RotateCcw, SlidersHorizontal } from 'lucide-react';
-import { REGION_DEFINITIONS, type MapRegionId } from '@/components/map';
+import { REGION_DEFINITIONS } from '@/components/map/map.config';
+import type { MapRegionId } from '@/components/map/map.types';
 import { Button } from '@/components/ui';
 import type { FreightFiltersState } from '@/stores';
 import type { FreightAvailabilityStatus } from '@/types';

@@ -46,6 +46,7 @@ export interface VehicleFeatureProperties {
   label: string;
   ownershipType: 'leased' | 'spot';
   status: string;
+  isSelected?: boolean;
 }
 
 export interface RouteFeatureProperties {
@@ -107,6 +108,9 @@ export interface MapViewProps {
   regions?: readonly RegionDefinition[];
   selectedRegion?: MapRegionId;
   onSelectFreight?: (freightId: string | null) => void;
+  onSelectVehicle?: (vehicleId: string | null) => void;
+  onMapClickCoordinates?: (coords: LngLatTuple) => void;
+  isPickingCoordinates?: boolean;
   onRegionChange?: (region: MapRegionId) => void;
   onToggleLayer?: (layerKey: keyof MapLayerVisibility) => void;
   onResetViewport?: () => void;

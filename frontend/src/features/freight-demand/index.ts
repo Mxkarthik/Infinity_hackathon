@@ -22,4 +22,8 @@ export {
   RegionalDemandSummary,
   type RegionalDemandSummaryProps,
 } from './components/RegionalDemandSummary';
+export {
+  DemandValidationPanel,
+  type DemandValidationPanelProps,
+} from './components/DemandValidationPanel';
 export { useFreightData } from './hooks/useFreightData';

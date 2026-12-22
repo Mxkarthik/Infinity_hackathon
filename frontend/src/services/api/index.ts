@@ -8,8 +8,8 @@ import { createMockPlatformService } from '@/services/mocks';
 function createHttpPlatformService(): FreightPlatformService {
   return {
     getFreightOpportunities: () => apiRequest(FREIGHT_API_ENDPOINT),
-    getFleetVehicles: () => apiRequest('/fleet-vehicles'),
-    getCargoDemand: () => apiRequest('/cargo-demand'),
+    getFleetVehicles: () => apiRequest('/fleet/vehicles'),
+    getCargoDemand: () => apiRequest('/demand/lanes'),
     getRouteCandidates: (freightOpportunityId) =>
       apiRequest(`/routes?freightOpportunityId=${encodeURIComponent(freightOpportunityId)}`),
     getTransportationStrategies: () => apiRequest('/strategies'),
@@ -19,10 +19,6 @@ function createHttpPlatformService(): FreightPlatformService {
   };
 }
 
-/**
- * Factory returning either the mock adapter or the live HTTP adapter
- * based on VITE_DATA_MODE.
- */
 export function getPlatformService(): FreightPlatformService {
   return envConfig.dataMode === 'api'
     ? createHttpPlatformService()
@@ -35,5 +31,17 @@ export {
   FREIGHT_API_ENDPOINT,
   type FreightFetchResult,
 } from './freight.api';
+export {
+  DRIVERS_API_ENDPOINT,
+  fetchFleetAndDrivers,
+  FLEET_API_ENDPOINT,
+  type FleetFetchResult,
+} from './fleet.api';
+export { fetchLaneDemand, LANE_DEMAND_API_ENDPOINT } from './demand.api';
+export {
+  getOptimizationEndpointUrl,
+  OPTIMIZATION_EVALUATE_ENDPOINT,
+  submitPlanningRequest,
+} from './planning.api';
 export type { FreightPlatformService } from './contracts';
 export type { ApiResponse };

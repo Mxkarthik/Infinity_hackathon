@@ -8,7 +8,7 @@ import {
   RotateCcw,
   SlidersHorizontal,
 } from 'lucide-react';
-import { FREIGHT_STATUS_LABELS } from '@/components/map';
+import { FREIGHT_STATUS_LABELS } from '@/components/map/map.config';
 import { Badge, Button, Card, EmptyState, type BadgeVariant } from '@/components/ui';
 import type { FreightFiltersState } from '@/stores';
 import type {

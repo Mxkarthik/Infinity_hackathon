@@ -11,3 +11,4 @@ export {
   type FreightKpiSummary,
   type FreightStoreState,
 } from './freight.store';
+export { usePlanningStore, type PlanningStoreState } from './planning.store';

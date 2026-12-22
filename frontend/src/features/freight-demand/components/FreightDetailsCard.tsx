@@ -9,7 +9,7 @@ import {
   Truck,
   X,
 } from 'lucide-react';
-import { FREIGHT_STATUS_LABELS } from '@/components/map';
+import { FREIGHT_STATUS_LABELS } from '@/components/map/map.config';
 import { Badge, Button, type BadgeVariant } from '@/components/ui';
 import type {
   FreightAvailabilityStatus,
