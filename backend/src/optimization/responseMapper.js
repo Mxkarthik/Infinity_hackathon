@@ -29,14 +29,16 @@ function strategy(c, revenue) {
   return {
     ...evidence(c), strategyId: c.id, label: c.vehicleId + " · " + r.distanceKm + " km",
     vehicleCapacityKg: c.vehicleCapacityKg, routeGeometry: r.routeGeometry, distanceKm: r.distanceKm,
-    travelDurationMinutes: r.travelDurationMinutes, completionDurationMinutes: c.completionMinutes,
-    freightRevenueInr: revenue, modeledExpenditureInr,
+    travelDurationMinutes: r.travelDurationMinutes, trafficDelayMinutes: r.trafficDelayMinutes ?? null, flowStatus:r.flowStatus, trafficSegments: r.trafficSegments ?? [],
+    estimatedArrivalTimeIso: r.estimatedArrivalTimeIso ?? null, completionDurationMinutes: c.completionMinutes,
+    freightRevenueInr: f.expectedRevenueInr ?? revenue, modeledExpenditureInr,
+    ...(f.tripEstimate ? {tripEstimate:f.tripEstimate,dispatchReady:false} : {}),
     costBreakdown: {
       currency: "INR", fuelInr: cost("fuel"), tollInr: cost("toll"), driverInr: cost("driver"),
       handlingInr: cost("handling"), spotQuotationInr: cost("spotQuotation"),
       otherIncludedInr: cost("maintenance") ?? 0, isAllInclusiveSpotQuote: f.isAllInclusiveSpotQuote,
       totalModeledIncrementalInr: modeledExpenditureInr, excludedOrUnknownExpenses:
-        c.ownershipType === "leased" ? ["Committed lease tracked separately"] : [],
+        !f.tripEstimate && c.ownershipType === "leased" ? ["Committed lease tracked separately"] : [],
     },
     estimatedContributionInr: f.estimatedContributionInr, contributionMarginPercent: f.contributionMarginPercent,
     capacityUtilizationPercent: f.capacityUtilizationPercent, costPerTonneInr: f.costPerTonneInr,
@@ -56,7 +58,10 @@ function simulation(plan, batch, generatedAtIso) {
       tieBreakingRule: "not_applicable", sourceLabel: "Request validation only" },
   };
   if (!batch) return response;
-  const eligible = batch.candidates.filter(c => c.status === "feasible").sort(compareCandidates);
+  const estimated = batch.estimatedPlanning === true;
+  const net = c => ({...c,costPaise:c.costPaise-Math.round((c.route.financialEvaluation.expectedReturnRevenueInr??0)*100)});
+  const eligible = batch.candidates.filter(c => c.status === "feasible").sort(estimated
+    ? (a,b)=>compareCandidates(net(a),net(b)) : compareCandidates);
   const unresolved = batch.candidates.some(c => c.status === "unresolved");
   const warn = (id, message) => response.warnings.push({ id, severity: "warning", message });
   if (batch.candidates.some(c => !c.ownershipType)) warn("missing_vehicle", "Requested vehicle evidence missing.");
@@ -66,12 +71,19 @@ function simulation(plan, batch, generatedAtIso) {
     isSyntheticFinancialFixture: batch.candidates.some(c => c.synthetic),
     tieBreakingRule: "incremental_paise_asc_then_completion_minutes_asc_then_id_asc",
   };
+  if (estimated) {
+    response.metadata = {...response.metadata,evaluationMode:"estimated_planning",sourceLabel:"Estimated planning · synthetic fleet + TomTom routes",isSyntheticFinancialFixture:true,
+      dispatchReady:false,tieBreakingRule:"expected_contribution_desc_then_completion_minutes_asc_then_id_asc"};
+    response.assumptions=batch.disclosures.map((text,i)=>({id:"estimate-"+i,text}));
+    warn("planning_only","Estimated planning only. Actual dispatch requires independent operational verification.");
+  }
   if (response.metadata.isSyntheticFinancialFixture) warn("synthetic", "Includes synthetic or illustrative inputs.");
   if (unresolved) warn("unresolved", "Unresolved candidates could change the result.");
   if (!eligible.length) {
     response.status = unresolved ? "insufficient_data" : "no_feasible_plan";
     response.statusMessage = unresolved ? "No confirmed feasible strategy. Review missing evidence."
       : "Every supplied candidate violates a hard constraint.";
+    if (estimated) response.statusMessage = "Estimated planning: no feasible priced candidate. Review capacity, repositioning, deadlines and provider availability.";
     return response;
   }
   if (eligible[0].route.financialEvaluation.contributionMarginPercent === null) {
@@ -82,7 +94,7 @@ function simulation(plan, batch, generatedAtIso) {
   const revenue = plan.shipment.freightRevenueInr;
   const winner = strategy(best, revenue);
   response.status = "success";
-  response.statusMessage = "Lowest incremental expenditure among evaluated eligible candidates.";
+  response.statusMessage = estimated ? "Highest estimated round-trip contribution among planning-feasible candidates; not dispatch-ready." : "Lowest incremental expenditure among evaluated eligible candidates.";
   response.recommendedStrategy = winner;
   response.alternatives = others.map(c => strategy(c, revenue));
   response.financialComparison = others.map(c => ({
@@ -93,7 +105,7 @@ function simulation(plan, batch, generatedAtIso) {
   response.financialSummary = { currency: "INR", freightRevenueInr, modeledExpenditureInr,
     estimatedContributionInr, contributionMarginPercent, capacityUtilizationPercent, costPerTonneInr,
     deliveryTimeSlackMinutes, financialCompleteness: "complete_modeled",
-    disclosures: ["Incremental costs only. Contribution excludes committed lease expenditure."] };
+    disclosures: estimated ? batch.disclosures : ["Incremental costs only. Contribution excludes committed lease expenditure."] };
   response.constraintResults = [
     ["vehicle", "Vehicle available at origin", best.vehicleId],
     ["capacity", "Category and payload", best.vehicleCapacityKg + " kg capacity"],
@@ -102,6 +114,13 @@ function simulation(plan, batch, generatedAtIso) {
     ["deadline", "Delivery deadline", deliveryTimeSlackMinutes + " minutes slack"],
     ["finance", "Complete incremental expenditure", modeledExpenditureInr + " INR"],
   ].map(([constraintId,label,detail]) => ({ constraintId,label,detail,category:"hard",status:"satisfied" }));
+  if (estimated) for (const c of response.constraintResults) {
+    if (["vehicle","driver","route"].includes(c.constraintId)) {
+      c.status="not_applicable"; c.detail="Scenario only — operational verification pending";
+    }
+    if(c.constraintId==="capacity") c.label="Synthetic catalog payload capacity";
+    if(c.constraintId==="finance") c.label="Estimated round-trip expenditure";
+  }
   const budget = plan.constraints.preferences.maxBudgetInr;
   if (budget !== null) response.constraintResults.push({ constraintId:"budget",label:"Budget",category:"preference",
     status: modeledExpenditureInr > budget ? "violated" : "satisfied", detail: budget + " INR" });
@@ -115,8 +134,18 @@ function simulation(plan, batch, generatedAtIso) {
     ],
     methodologyNote: "Compare integer paise, then total completion minutes, then stable candidate ID.",
   };
+  if (estimated) {
+    response.decisionExplanation.supportingInsights=[
+      best.vehicleId+" · estimated contribution ₹"+winner.estimatedContributionInr+" at "+winner.contributionMarginPercent+"% margin.",
+      "Expected return revenue ₹"+best.route.financialEvaluation.expectedReturnRevenueInr+"; delivery slack "+Math.round(best.route.financialEvaluation.deliveryTimeSlackMinutes)+" min.",
+      others.length ? "Next option has ₹"+moneyDifference(best,others[0])+" lower expected contribution." : "No other planning-feasible option established.",
+      "Synthetic fleet and estimated expenses; not authorized for dispatch."
+    ];
+    response.decisionExplanation.methodologyNote="Maximize expected round-trip contribution subject to modeled payload and deadlines; unresolved clearance is not operational approval.";
+  }
   return response;
 }
+function moneyDifference(a,b) {return paiseToInr(Math.round((a.route.financialEvaluation.estimatedContributionInr-b.route.financialEvaluation.estimatedContributionInr)*100));}
 
 function allocation(result, batches) {
   const { assignments, ...metrics } = result;

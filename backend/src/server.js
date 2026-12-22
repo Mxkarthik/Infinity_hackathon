@@ -45,7 +45,7 @@ function createApp(deps = {}) {
     searchLimits: deps.searchLimits,
     now: deps.now,
   });
-  app.use("/api/v1/optimization", createOptimizationRouter(optimizationService));
+  app.use("/api/v1/optimization", createOptimizationRouter(optimizationService, deps.strategyDemoToken));
 
   const strategies = createStrategyService({
     optimization: optimizationService,

@@ -15,7 +15,7 @@ export type StrategyFeasibilityStatus =
   | 'infeasible'
   | 'unresolved';
 
-export type EvaluationMode = 'controlled_demo' | 'routing_provider';
+export type EvaluationMode = 'controlled_demo' | 'routing_provider' | 'estimated_planning';
 
 export interface StrategyCostBreakdown {
   currency: 'INR';
@@ -49,11 +49,29 @@ export interface FinancialEvidence {
   missingExpenses: string[];
 }
 
+export interface RouteTrafficSegment {
+  start: number;
+  end: number;
+  speedRatio: number | null;
+}
+
 export interface SimulatedStrategy {
+  tripEstimate?: {
+    outboundRevenueInr: number; returnMatchProbability: number | null; expectedReturnRevenueInr: number;
+    outboundFuelLitres: number; trafficFuelLitres: number | null; emptyReturnIfUnmatchedInr: number;
+    loadedReturnIfMatchedInr: number; estimatedProfitPerKmInr: number; estimatedRoundTripKm: number; repositionKm?: number; repositionMinutes?: number;
+    dispatchReady: false; assumptions: Record<string, number>;
+  };
+  dispatchReady?: false;
   financialEvaluation?: FinancialEvidence;
   completionDurationMinutes?: number;
   routeProvider?: string;
   routeRetrievedAtIso?: string;
+  flowStatus?: string;
+  trafficSegments?: RouteTrafficSegment[];
+  trafficExpiresAtIso?: string | null;
+  trafficDelayMinutes?: number | null;
+  estimatedArrivalTimeIso?: string | null;
   tollResult?: { routeId: string; source: string; status: string };
   strategyId: string;
   label: string;
@@ -135,6 +153,7 @@ export interface SimulationMetadata {
   isSyntheticFinancialFixture: boolean;
   tieBreakingRule: string;
   sourceLabel: string;
+  dispatchReady?: false;
 }
 
 export interface SimulationResponse {
@@ -209,6 +228,13 @@ export interface RoutingProviderRoute {
   geometry: LineString | MultiLineString;
   distanceKm: number;
   durationMinutes: number;
+  flowStatus?: string;
+  trafficSegments?: RouteTrafficSegment[];
+  trafficExpiresAtIso?: string | null;
+  estimatedCostInr?: number | null;
+  isRecommended?: boolean;
+  trafficDelayMinutes?: number | null;
+  estimatedArrivalTimeIso?: string;
   source: string;
   profile: string;
   isTruckVerified: false;

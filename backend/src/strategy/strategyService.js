@@ -17,6 +17,10 @@ function createStrategyService({ optimization, repository = createStrategyReposi
       let result, available;
       if (request.metadata.dataSourceLabel === label) {
         ({result, available} = await evaluateReplay(request, enableReplay));
+      } else if (request.metadata.planningMode === "estimated" && request.dataMode === "mock" &&
+          request.shipment.isSynthetic && request.shipment.sourceMode === "existing_freight") {
+        result = await optimization.evaluateEstimated(structuredClone(request));
+        available = false;
       } else {
         let fleet;
         try {

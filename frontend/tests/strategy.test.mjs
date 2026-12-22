@@ -7,7 +7,7 @@ import {Readable} from 'node:stream';
 import {strategyMiddleware} from '../server/strategyProxy.ts';
 import {newStrategyOperation,createStrategy,getStrategy} from '../src/services/api/strategy.api.ts';
 
-test('local approval, CSRF, fixed destination, key forwarding and upstream failure',async t=>{
+test('automatic local planning session, CSRF, fixed destination, key forwarding and upstream failure',async t=>{
   const dir=mkdtempSync(join(tmpdir(),'vq-'));
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
   mkdirSync(join(dir,'.local-demo'));
@@ -33,10 +33,10 @@ test('local approval, CSRF, fixed destination, key forwarding and upstream failu
     return {status:res.statusCode,...body};
   }
   assert.equal((await call(path)).status,403);
-  const challenge=await call(session);
-  assert.equal(challenge.status,403);
-  writeFileSync(join(dir,'.local-demo','approve-'+challenge.challenge),'approved');
+  const first=await call(session);
+  assert.equal(first.status,200);
   const {csrf}=await call(session);
+  assert.equal(csrf,first.csrf);
   assert.equal((await call(path)).status,403);
   headers['x-vq-csrf']=csrf;
   for(const add of [{host:'evil'},{origin:'http://evil'},{'sec-fetch-site':'cross-site'}]) assert.equal((await call(path,add)).status,403);
@@ -111,8 +111,6 @@ test('approved voice proxy preserves binary multipart, locks path, method and CS
     return {status:res.statusCode,...body};
   }
   const session='/api/demo/session', path=root+'/voice/turn';
-  const {challenge}=await call(session);
-  writeFileSync(join(dir,'.local-demo','approve-'+challenge),'approved');
   const {csrf}=await call(session);
   assert.equal((await call(path)).status,403);
   headers['x-vq-csrf']=csrf;
@@ -126,4 +124,46 @@ test('approved voice proxy preserves binary multipart, locks path, method and CS
   headers['content-type']='application/json';
   assert.equal((await call(path)).status,400);
   for(const name of ['text','confirm']) assert.equal((await call(root+'/voice/'+name)).status,200);
+});
+
+test('live preview and provider raster tiles use the same local session, keep secrets server-side, and cache traffic',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'vq-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const token=crypto.randomUUID(), tomtomKey='fixture-only-key';
+  writeFileSync(join(dir,'.env'),`STRATEGY_DEMO_TOKEN=${token}\nTOMTOM_API_KEY=${tomtomKey}`);
+  let routeCalls=0,tileCalls=0,failed=false;
+  const proxy=strategyMiddleware(dir,async(url,init)=>{
+    if(url.startsWith('http://127.0.0.1')) {
+      routeCalls++;
+      assert.equal(url,'http://127.0.0.1:4000/api/v1/optimization/routes/live');
+      assert.equal(init.headers.Authorization,'Bearer '+token);
+      return Response.json({routes:[]});
+    }
+    tileCalls++;
+    assert.equal(new URL(url).origin,'https://api.tomtom.com');
+    assert.equal(new URL(url).searchParams.get('key'),tomtomKey);
+    if(failed)return Response.json({error:'unavailable'},{status:503});
+    return new Response(Buffer.from([137,80,78,71]),{headers:{'content-type':'image/png'}});
+  });
+  const headers={host:'localhost:5173',origin:'http://localhost:5173','x-vq-session':'local','content-type':'application/json'};
+  async function call(url,method='POST',add={}){
+    const req=Object.assign(Readable.from([Buffer.from('{}')]),{url,method,headers:{...headers,...add},socket:{remoteAddress:'127.0.0.1'}});
+    let body; const responseHeaders={};
+    const res={setHeader(k,v){responseHeaders[k]=v;if(k==='Set-Cookie')headers.cookie=v.split(';')[0]},end(v){body=Buffer.isBuffer(v)?v:JSON.parse(v)}};
+    await proxy(req,res,()=>assert.fail());
+    return {status:res.statusCode,body,headers:responseHeaders};
+  }
+  const path='/api/v1/optimization/routes/live',tile='/api/v1/traffic/10/748/460.png';
+  assert.equal((await call(tile,'GET')).status,403);
+  const {body:{csrf}}=await call('/api/demo/session');
+  assert.equal((await call(path)).status,403);
+  for(let i=0;i<2;i++) assert.equal((await call(path,'POST',{'x-vq-csrf':csrf})).status,200);
+  assert.equal(routeCalls,2);
+  assert.equal((await call(tile+'?v=1','GET')).headers['Content-Type'],'image/png');
+  assert.equal((await call(tile+'?v=2','GET')).status,200);
+  assert.equal(tileCalls,1);
+  failed=true;
+  assert.equal((await call('/api/v1/traffic/10/749/460.png','GET')).status,503);
+  assert.equal((await call(path,'POST',{'x-vq-csrf':csrf})).status,200);
+  assert.equal((await call('/api/v1/dispatch','POST',{'x-vq-csrf':csrf})).status,404);
 });

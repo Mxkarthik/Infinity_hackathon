@@ -1,6 +1,6 @@
 const { createTomTomClient, ProviderError } = require("./tomtomClient");
 const { GeocodeSchema, ProviderSchema } = require("./schemas");
-const { routeGeometry } = require("./geometry");
+const { routeGeometry, matchFlow, sampleRoute } = require("./geometry");
 
 const required = ["heightMetres", "widthMetres", "lengthMetres", "grossVehicleWeightKg", "axleCount"];
 
@@ -12,7 +12,7 @@ function normalizeRoutes(response, profile, nowMs) {
   const missing = required.filter(key => profile[key] === undefined);
   const routes = new Map();
   for (const { legs, summary, sections } of parsed.data.routes) {
-    const { routeId, routeGeometry: geometry, tollSections } = routeGeometry(legs, sections);
+    const { routeId, routeGeometry: geometry, tollSections, trafficSegments, restrictedSections } = routeGeometry(legs, sections);
     if (routes.has(routeId)) continue;
     const departure = Date.parse(summary.departureTime);
     const arrival = Date.parse(summary.arrivalTime);
@@ -32,7 +32,7 @@ function normalizeRoutes(response, profile, nowMs) {
     if (sections.some(s => s.sectionType === "PEDESTRIAN")) warnings.push("PEDESTRIAN_SECTION");
     if (sections.some(s => s.sectionType === "LOW_EMISSION_ZONE")) warnings.push("LOW_EMISSION_ZONE");
     routes.set(routeId, {
-      routeId, routeGeometry: geometry, tollSections,
+      routeId, routeGeometry: geometry, tollSections, restrictedSections, trafficSegments: trafficDataStatus === "stale" ? [] : trafficSegments,
       distanceKm: summary.lengthInMeters / 1000,
       travelDurationMinutes: summary.travelTimeInSeconds / 60,
       trafficDelayMinutes: delay == null ? null : delay / 60,
@@ -52,6 +52,18 @@ function normalizeRoutes(response, profile, nowMs) {
 }
 
 function createRoutingService({ now = Date.now, client = createTomTomClient({ now }) } = {}) {
+  const routeCache=new Map();
+  function remember(routes){
+    for(const r of routes){routeCache.set(r.routeId,{route:r,time:now()});if(routeCache.size>100)routeCache.delete(routeCache.keys().next().value);}
+    return routes;
+  }
+  async function refreshTraffic(routeId){
+    const cached=routeCache.get(routeId);
+    if(!cached||now()-cached.time>1200000)throw new ProviderError("ROUTE_REFRESH_REQUIRED",422);
+    const route={...cached.route,trafficSegments:[],trafficDataStatus:"unknown"};
+    await enrichTraffic([route],4);
+    return {routeId,trafficSegments:route.trafficSegments,trafficExpiresAtIso:route.trafficExpiresAtIso,flowStatus:route.flowStatus};
+  }
   async function resolve(name, coordinates) {
     if (coordinates) return { coordinates, source: "planning_request", retrievedAtIso: null };
     const response = await client.geocode(name);
@@ -89,14 +101,42 @@ function createRoutingService({ now = Date.now, client = createTomTomClient({ no
     }));
     const evaluatedAt = now();
     const groups = new Map(results.map(([key, response]) =>
-      [key, normalizeRoutes(response, profiles.get(key), evaluatedAt)]));
+      [key, remember(normalizeRoutes(response, profiles.get(key), evaluatedAt))]));
     return {
       plan, locations: { origin: from, destination: to }, evaluatedAtIso: new Date(evaluatedAt).toISOString(),
       groups: vehicles.map(vehicle => ({ ...vehicle, routes: groups.get(JSON.stringify(vehicle.truckProfile)) })),
     };
   }
 
-  return { getRoutes };
+  async function enrichTraffic(routes, samples=4) {
+    if (!client.flowSegment) return routes;
+    await Promise.all(routes.map(async route=>{
+      const results=await Promise.allSettled(sampleRoute(route,samples).map(point=>{
+        let timer;
+        const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>reject(new ProviderError("FLOW_TIMEOUT",504)),3500);timer.unref?.();});
+        return Promise.race([Promise.resolve().then(()=>client.flowSegment(point)),timeout]).finally(()=>clearTimeout(timer));
+      }));
+      const matched=results.flatMap(r=>r.status==="fulfilled"?matchFlow(route,r.value):[]);
+      // Future routing ETA is not evidence of future segment speed. Display current flow only.
+      const observed=route.trafficDataStatus==="current_estimate"?route.trafficSegments.map(s=>({...s,kind:"observed",source:"tomtom_routing_section"})):[];
+      route.trafficSegments=[...observed,...matched];
+      route.segmentPredictionStatus="unavailable";
+      route.flowStatus=matched.length?"matched":results.some(r=>r.status==="fulfilled"&&r.value.data?.flowSegmentData)?"no_matched_geometry":
+        results.find(r=>r.status==="rejected")?.reason?.code??"unavailable";
+      if(matched.length)route.trafficExpiresAtIso=new Date(Math.min(...matched.map(s=>Date.parse(s.retrievedAtIso)))+300000).toISOString();
+    }));
+    return routes;
+  }
+  // Lightweight map preview: no fleet, tariff, or operational-clearance dependency.
+  async function previewLive({ origin, destination }) {
+    const response = await client.calculateRoute({origin, destination, profile: {}, departAt: "now", allowTollRoads: true});
+    // A preview is not operational clearance. Preserve provider geometry even when
+    // truck section evidence is incomplete; optimization still enforces feasibility.
+    const routes=remember(normalizeRoutes(response,{},now()));
+    await enrichTraffic(routes.slice(0,1),4);
+    return routes;
+  }
+  return { getRoutes, previewLive, enrichTraffic, refreshTraffic };
 }
 
 module.exports = { createRoutingService, normalizeRoutes };

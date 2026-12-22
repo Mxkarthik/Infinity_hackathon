@@ -230,6 +230,7 @@ export interface PlanningRequestVehicleCandidate {
 }
 
 export interface PlanningMetadata {
+  planningMode?: "estimated";
   createdAtIso: string;
   source: 'manual' | 'voice_confirmed';
   dataSourceLabel: string;

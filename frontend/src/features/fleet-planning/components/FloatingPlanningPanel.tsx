@@ -1,3 +1,4 @@
+import { PAN_INDIA_REGION_DEFINITIONS } from '@/components/map/panIndiaRegions';
 import { useState } from 'react';
 import {
   Activity,
@@ -116,6 +117,12 @@ export function FloatingPlanningPanel({
   const [advancedOpen, setAdvancedOpen] = useState(false);
 
   const errorIssues = validation?.blockingErrors ?? [];
+  const hubs = PAN_INDIA_REGION_DEFINITIONS.filter(h=>h.zoom>=9);
+  function updateLocation(role:'origin'|'destination',name:string) {
+    const match=hubs.find(h=>[h.id,h.label,h.shortLabel].some(v=>v.toLowerCase()===name.trim().toLowerCase()));
+    const coordinates=match ? {longitude:match.center[0],latitude:match.center[1]} : {longitude:NaN,latitude:NaN};
+    onUpdateShipment(role==='origin' ? {origin:match?.label ?? name,originCoordinates:coordinates} : {destination:match?.label ?? name,destinationCoordinates:coordinates});
+  }
 
   if (panelCollapsed) {
     return (
@@ -329,7 +336,8 @@ export function FloatingPlanningPanel({
             <input
               type="text"
               value={shipment.origin}
-              onChange={(e) => onUpdateShipment({ origin: e.target.value })}
+              list="fp-hub-options"
+              onChange={(e) => updateLocation('origin',e.target.value)}
               className={fieldClass}
             />
           </div>
@@ -361,12 +369,15 @@ export function FloatingPlanningPanel({
             <input
               type="text"
               value={shipment.destination}
-              onChange={(e) => onUpdateShipment({ destination: e.target.value })}
+              list="fp-hub-options"
+              onChange={(e) => updateLocation('destination',e.target.value)}
               className={fieldClass}
             />
           </div>
         </div>
 
+        <datalist id="fp-hub-options">{hubs.map(h=><option key={h.id} value={h.label}/>)}</datalist>
+        <p className="text-[10px] text-[#647780]">Select a hub or pick exact coordinates on the map.</p>
         {/* Compact Allocation Strategy Switch */}
         <div className="space-y-1">
           <span className="text-[12px] font-semibold text-[#475569]">

@@ -20,6 +20,27 @@ function createTomTomClient({
   const pending = new Map();
   const queue = [];
   let active = 0;
+  const flowCache = new Map();
+  let flowCalls = [], flowBackoffUntil = 0;
+  async function flowSegment([lon,lat]) {
+    const point = lat.toFixed(4)+","+lon.toFixed(4);
+    const cached=flowCache.get(point);
+    if(cached && cached.expires>now()) return cached.result;
+    if(now()<flowBackoffUntil) throw new ProviderError("TOMTOM_RATE_LIMIT",429);
+    flowCalls=flowCalls.filter(t=>now()-t<60000);
+    if(flowCalls.length>=Math.min(60,Math.max(4,Number(process.env.TOMTOM_FLOW_MAX_PER_MINUTE)||48))) throw new ProviderError("FLOW_SAMPLE_BUDGET",429);
+    flowCalls.push(now());
+    const query=new URLSearchParams({point,unit:"kmph",thickness:"1"});
+    const result=get("/traffic/services/4/flowSegmentData/absolute/18/json?"+query);
+    flowCache.set(point,{result,expires:now()+120000});
+    if(flowCache.size>150) flowCache.delete(flowCache.keys().next().value);
+    try { return await result; }
+    catch(error) {
+      flowCache.set(point,{result,expires:now()+30000});
+      if(error.status===429) flowBackoffUntil=now()+1000*Math.max(60,Number(error.retryAfter)||0);
+      throw error;
+    }
+  }
 
   async function fetchJson(path) {
     const signal = AbortSignal.timeout(timeoutMs);
@@ -69,6 +90,7 @@ function createTomTomClient({
       travelMode: "truck", vehicleCommercial: "true", traffic: "true", maxAlternatives: "2",
       routeRepresentation: "polyline", sectionType: "travelMode", departAt,
     });
+    query.append("sectionType", "traffic");
     query.append("sectionType", "lowEmissionZone");
     query.append("sectionType", "pedestrian");
     query.append("sectionType", "toll");
@@ -85,7 +107,7 @@ function createTomTomClient({
     return get("/routing/1/calculateRoute/" + locations + "/json?" + query);
   }
   return {
-    calculateRoute,
+    calculateRoute, flowSegment,
     geocode: name => get("/search/2/geocode/" + encodeURIComponent(name) + ".json?countrySet=IN&limit=2"),
   };
 }

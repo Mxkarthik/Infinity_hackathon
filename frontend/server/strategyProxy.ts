@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module';
 import { randomBytes } from 'node:crypto';
-import { readFileSync, statSync, unlinkSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseEnv } from 'node:util';
 import type { Connect, Plugin } from 'vite';
@@ -13,15 +13,15 @@ const cookieName = 'vq_demo';
 const random = () => randomBytes(32).toString('hex');
 
 interface Session {
-  challenge: string;
   csrf: string;
-  issued: number;
   expires: number;
-  approved: boolean;
 }
 
 export function strategyMiddleware(backendDir: string, transport = fetch): Connect.NextHandleFunction {
   const sessions = new Map<string, Session>();
+  // Shared tile budget and in-flight cache keep multiple map requests bounded.
+  const tiles = new Map<string, {expires: number; image: Promise<Buffer>}>();
+  let tileWindow = 0, tileCount = 0, blockedUntil = 0;
   return async (req, res, next) => {
     const path = req.url ?? '';
     if (!path.startsWith('/api/')) return next();
@@ -47,8 +47,9 @@ export function strategyMiddleware(backendDir: string, transport = fetch): Conne
     const audio = voice && suffix === '/voice/turn';
     const strategy = create || voice || (scoped && req.method === 'GET' && (suffix === '' || suffix === '/revisions'));
     const replay = req.method === 'GET' && path === '/api/demo/allocation';
+    const tile = req.method === 'GET' && /^\/api\/v1\/traffic\/(\d{1,2})\/(\d{1,7})\/(\d{1,7})\.png(?:\?v=\d{1,12})?$/.exec(path);
     const planning = req.method === 'POST' &&
-      (path === '/api/v1/demand/forecast' || path === '/api/v1/optimization/allocate');
+      (path === '/api/v1/demand/forecast' || path === '/api/v1/optimization/allocate' || path === '/api/v1/optimization/routes/live' || path === '/api/v1/optimization/routes/traffic');
     const metricsPath = '/api/v1/demand/model/metrics?';
     let metrics = false;
     if (req.method === 'GET' && path.startsWith(metricsPath) && path.length < 5000 && !path.includes('#')) {
@@ -56,7 +57,7 @@ export function strategyMiddleware(backendDir: string, transport = fetch): Conne
       metrics = query.size === 4 && ['originHub','destinationHub','cargoCategory','predictionDate']
         .every(name => query.has(name));
     }
-    if (!handshake && !strategy && !planning && !metrics && !replay) {
+    if (!handshake && !strategy && !planning && !metrics && !replay && !tile) {
       return send(404,{code:'PATH_NOT_ALLOWED'});
     }
     const now = Date.now();
@@ -69,24 +70,48 @@ export function strategyMiddleware(backendDir: string, transport = fetch): Conne
       if (!current) {
         if (sessions.size >= 64) return send(429,{code:'SESSION_LIMIT'});
         const id = random();
-        current = {challenge:randomBytes(12).toString('hex'), csrf:random(), issued:now,
-          expires:now + 300000, approved:false};
+        current = {csrf:random(), expires:now + 3600000};
         sessions.set(id,current);
         res.setHeader('Set-Cookie',cookieName+'='+id+'; HttpOnly; SameSite=Strict; Path=/api; Max-Age=3600');
       }
-      if (!current.approved) {
-        const marker = join(backendDir,'.local-demo','approve-'+current.challenge);
-        try {
-          const time = statSync(marker).mtimeMs;
-          unlinkSync(marker);
-          current.approved = time >= current.issued - 1000 && time <= now + 1000;
-        } catch { /* No local operator approval yet. */ }
-        if (!current.approved) return send(403,{code:'APPROVAL_REQUIRED',challenge:current.challenge});
-        current.expires = now + 3600000;
-      }
       return send(200,{csrf:current.csrf});
     }
-    if (!session?.approved || req.headers['x-vq-csrf'] !== session.csrf) return deny();
+    if (!session || (!tile && req.headers['x-vq-csrf'] !== session.csrf)) return deny();
+    if (tile) {
+      const [z,x,y] = tile.slice(1).map(Number);
+      if (z < 6 || z > 18 || x >= 2 ** z || y >= 2 ** z) return send(400,{code:'INVALID_TILE'});
+      const key = `${z}/${x}/${y}`;
+      for (const [id,entry] of tiles) if (entry.expires <= now) tiles.delete(id);
+      let entry = tiles.get(key);
+      if (!entry) {
+        if (now >= tileWindow + 60000) { tileWindow = now; tileCount = 0; }
+        if (now < blockedUntil || tileCount >= 60 || tiles.size >= 180) return send(429,{code:'TRAFFIC_RATE_LIMIT'});
+        let apiKey: string | undefined;
+        try { apiKey = parseEnv(readFileSync(join(backendDir,'.env'),'utf8')).TOMTOM_API_KEY?.trim(); } catch { /* unavailable */ }
+        if (!apiKey) return send(503,{code:'TRAFFIC_NOT_CONFIGURED'});
+        tileCount++;
+        const image = (async () => {
+          const url = `https://api.tomtom.com/traffic/map/4/tile/flow/relative/${key}.png?tileSize=256&key=${encodeURIComponent(apiKey)}`;
+          const response = await transport(url,{redirect:'error',signal:AbortSignal.timeout(8000)});
+          if (!response.ok || !response.headers.get('content-type')?.startsWith('image/png')) {
+            await response.body?.cancel();
+            if (response.status === 429) blockedUntil = Date.now() + Math.max(60000, Number(response.headers.get('retry-after') || 0)*1000 || 0);
+            throw Error('Traffic unavailable');
+          }
+          return Buffer.from(await response.arrayBuffer());
+        })();
+        entry = {expires:now+60000,image};
+        tiles.set(key,entry);
+      }
+      try {
+        const image = await entry.image;
+        res.setHeader('Content-Type','image/png');
+        res.setHeader('Cache-Control','private, max-age=30');
+        res.statusCode = 200;
+        res.end(image);
+      } catch { blockedUntil = Math.max(blockedUntil,Date.now()+30000); send(503,{code:'TRAFFIC_UNAVAILABLE'}); }
+      return;
+    }
     if (replay) {
       try {
         const load = createRequire(join(backendDir, 'package.json'));
@@ -111,7 +136,7 @@ export function strategyMiddleware(backendDir: string, transport = fetch): Conne
     if (!token || token.length < 32) return send(503,{code:'STRATEGY_NOT_CONFIGURED'});
     try {
       const headers: Record<string,string> = { Accept:'application/json' };
-      if (strategy) headers.Authorization = 'Bearer ' + token;
+      if (strategy || path === '/api/v1/optimization/routes/live' || path === '/api/v1/optimization/routes/traffic') headers.Authorization = 'Bearer ' + token;
       let body: string | Uint8Array<ArrayBuffer> | undefined;
       if (create || planning || voice) {
         const type = req.headers['content-type'] ?? '';

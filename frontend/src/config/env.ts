@@ -36,6 +36,7 @@ export interface AppEnvConfig {
   readonly routingBaseUrl: string;
   readonly voiceApiUrl: string;
   readonly isDemoMode: boolean;
+  readonly trafficThresholds: {green:number;yellow:number};
 }
 
 const LEGACY_LIBERTY_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
@@ -48,7 +49,12 @@ function resolveLightMapStyleUrl(rawValue: string | undefined): string {
   return trimmed;
 }
 
+const configuredGreen=Number(import.meta.env.VITE_TRAFFIC_GREEN_RATIO??0.8);
+const configuredYellow=Number(import.meta.env.VITE_TRAFFIC_YELLOW_RATIO??0.5);
+const trafficThresholds=configuredYellow>=0&&configuredGreen<=1&&configuredGreen>configuredYellow?
+  {green:configuredGreen,yellow:configuredYellow}:{green:0.8,yellow:0.5};
 export const envConfig: AppEnvConfig = {
+  trafficThresholds,
   strategyExecution: import.meta.env.VITE_STRATEGY_EXECUTION === 'mock' ? 'mock' : 'backend',
   apiBaseUrl: DEFAULT_API_BASE_URL,
   dataMode: resolveDataMode(import.meta.env.VITE_DATA_MODE),

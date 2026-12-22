@@ -9,6 +9,7 @@ export interface PlanningSummaryPanelProps {
   modeledExpenditureInr: number | null;
   estimatedContributionInr: number | null;
   isSimulated: boolean;
+  isEstimated?: boolean;
 }
 
 /**
@@ -22,7 +23,7 @@ export function PlanningSummaryPanel({
   estimatedRevenueInr,
   modeledExpenditureInr,
   estimatedContributionInr,
-  isSimulated,
+  isSimulated, isEstimated,
 }: PlanningSummaryPanelProps) {
   const items = [
     {
@@ -89,7 +90,7 @@ export function PlanningSummaryPanel({
 
       <p className="mt-2 text-[9.5px] text-[#647780]">
         {utilizationPercent !== null ? `${utilizationPercent}% payload utilization · ` : ''}
-        Estimated contribution covers incremental costs only. Fixed lease expenditure is separate.
+        {isEstimated?'Estimated round-trip contribution includes modeled lease/hire and probability-weighted return costs. Not dispatch-ready.':'Estimated contribution covers incremental costs only. Fixed lease expenditure is separate.'}
       </p>
     </section>
   );

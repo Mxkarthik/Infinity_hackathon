@@ -49,10 +49,26 @@ export function candidateRoute(candidate: SimulatedStrategy | null) {
   const routing: RoutingFetchResult = {
     status: 'available', sourceUrl: '', fromCache: false,
     routes: [{ routeId: candidate.routeId, geometry, distanceKm: candidate.distanceKm,
-      durationMinutes: candidate.travelDurationMinutes, source: candidate.routeProvider ?? 'strategy',
+      durationMinutes: candidate.travelDurationMinutes, trafficSegments: candidate.trafficSegments, flowStatus:candidate.flowStatus,
+      trafficExpiresAtIso: candidate.trafficExpiresAtIso, estimatedCostInr: candidate.modeledExpenditureInr, trafficDelayMinutes: candidate.trafficDelayMinutes,
+      estimatedArrivalTimeIso: candidate.estimatedArrivalTimeIso ?? undefined, source: candidate.routeProvider ?? 'strategy',
       profile: 'truck', isTruckVerified: false, label: candidate.label }],
   };
   return { routing, bounds: [[west, south], [east, north]] as const };
+}
+
+/** Keep backend ranking intact; deduplicate roads and keep the selected route visible. */
+export function rankedRoutes(ranked: SimulatedStrategy[], candidate: SimulatedStrategy | null): RoutingFetchResult | null {
+  const unique = new Map<string, RoutingFetchResult['routes'][number]>();
+  for (const item of ranked) {
+    const road = candidateRoute(item).routing.routes[0];
+    if (road && !unique.has(road.routeId)) unique.set(road.routeId, {...road,isRecommended:item===ranked[0]});
+  }
+  const selected = candidateRoute(candidate).routing.routes[0];
+  if (selected) unique.set(selected.routeId,{...selected,isRecommended:selected.routeId===ranked[0]?.routeId});
+  const routes=[...unique.values()].slice(0,3);
+  if(selected && !routes.some(r=>r.routeId===selected.routeId)) routes[2]=unique.get(selected.routeId)!;
+  return routes.length ? {status:'available',routes,sourceUrl:'TomTom',fromCache:false} : null;
 }
 
 const charges = [
@@ -63,15 +79,20 @@ const charges = [
 export function expenseRows(strategy: SimulatedStrategy) {
   const lines = strategy.financialEvaluation?.linesPaise;
   const costs = strategy.costBreakdown;
-  const legacy = { fuel: costs.fuelInr, driver: costs.driverInr, handling: costs.handlingInr,
+  const legacy: Record<string,number|null> = { fuel: costs.fuelInr, driver: costs.driverInr, handling: costs.handlingInr,
     toll: costs.tollInr, maintenance: costs.otherIncludedInr, spotQuotation: costs.spotQuotationInr };
-  return charges.filter(([key]) => key !== 'spotQuotation' || strategy.ownershipType === 'spot')
+  const estimateCharges: readonly (readonly [string,string,string])[] = [
+    ['trafficFuel','Traffic fuel','#d97706'], ['lease','Lease allocation','#0891b2'], ['emptyReturn','Expected empty return','#7c3aed'],
+    ['loadedReturn','Expected loaded return','#818cf8'], ['reposition','Mobilization and return to base','#475569'], ['delayPenalty','Delay penalties','#dc2626'],
+  ];
+  const all = strategy.tripEstimate ? [...charges,...estimateCharges.filter(([key])=>key!=='reposition'||lines?.reposition!==undefined)] : charges;
+  return all.filter(([key]) => key !== 'lease' || strategy.ownershipType === 'leased').filter(([key]) => key !== 'spotQuotation' || strategy.ownershipType === 'spot')
     .map(([key, name, color]) => {
       const line = lines?.[key];
       const covered = lines ? typeof line === 'object' && line?.coveredBy === 'spotQuotation'
         : costs.isAllInclusiveSpotQuote && key !== 'spotQuotation';
       const value = lines ? (typeof line === 'number' && Number.isSafeInteger(line) ? line / 100 : null)
-        : covered ? null : legacy[key];
+        : covered ? null : legacy[key] ?? null;
       const note = covered ? 'Included in spot quote' : line === 'not_applicable' ? 'Not applicable' : 'Unavailable';
       return { name, color, value, note };
     });

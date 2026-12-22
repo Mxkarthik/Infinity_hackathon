@@ -3,7 +3,6 @@ import { Button } from '@/components/ui';
 import { DemandBar } from '@/features/freight-demand/components/DemandValidationPanel';
 import { useDemandStore } from '@/stores/demand.store';
 import { usePlanningStore } from '@/stores/planning.store';
-import { StrategyTransportError } from '@/services/api/strategy.api';
 import { allocateConfirmed, allocationReplay } from '@/services/api/optimization.api';
 import type { PlanningRequest } from '@/features/fleet-allocation/types/planning.types';
 import type { Allocation } from '@/types/allocation.types';
@@ -17,8 +16,6 @@ const kg = (n: number | null) => n == null ? 'Unavailable' : n.toLocaleString('e
 function Failure({error}: {error: unknown}) {
   return <div role="alert" className="break-all text-red-800">
     {error instanceof Error ? error.message : 'Request failed. Please retry.'}
-    {error instanceof StrategyTransportError && error.challenge &&
-      <code className="block">node frontend/server/approveDemo.mjs {error.challenge}</code>}
   </div>;
 }
 
@@ -120,7 +117,8 @@ function AllocationPanel() {
   return <section className={panel}>
     <h3 className="text-sm font-bold">Fleet allocation · Branch and bound</h3>
     <p>Run Simulation outside FR-001 replay, then add each validated shipment snapshot. Replace snapshots after editing. Up to five loads, one use per truck and driver.</p>
-    <Button variant="outline" disabled={busy || replay || !prepared || (batch.length>=5 && !batch.some(r=>r.shipment.shipmentId===prepared.shipment.shipmentId))}
+    {prepared?.metadata.planningMode==="estimated" && <p className="text-amber-700">Estimated plans cannot enter the verified allocation batch.</p>}
+    <Button variant="outline" disabled={busy || replay || !prepared || prepared.metadata.planningMode==="estimated" || (batch.length>=5 && !batch.some(r=>r.shipment.shipmentId===prepared.shipment.shipmentId))}
       onClick={()=>prepared && update([...batch.filter(r=>r.shipment.shipmentId!==prepared.shipment.shipmentId),prepared])}>Add or replace confirmed shipment</Button>
     {batch.map(r=><p key={r.requestId}>{r.shipment.shipmentId} · {kg(r.shipment.confirmedCargoKg)} · {r.requestId}
       <button disabled={busy} className="ml-2 underline" onClick={()=>update(batch.filter(x=>x!==r))}>Remove</button></p>)}
