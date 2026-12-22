@@ -1,0 +1,553 @@
+.landingRoot {
+  position: relative;
+  width: 100%;
+  min-height: 100dvh;
+  margin: 0;
+  padding: 0;
+  overflow-x: hidden;
+  background-color: #ffffff;
+  color: #111111;
+  display: flex;
+  align-items: center;
+}
+
+.videoStage {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  background-color: #ffffff;
+  overflow: hidden;
+  z-index: 1;
+}
+
+.videoLayer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center center;
+  background-color: #ffffff;
+  pointer-events: none;
+  user-select: none;
+  will-change: opacity;
+  transition: opacity 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.videoVisible {
+  opacity: 1;
+}
+
+.videoHidden {
+  opacity: 0;
+}
+
+.introLayer {
+  z-index: 2;
+}
+
+.loopLayer {
+  z-index: 1;
+}
+
+.loopActive {
+  z-index: 3;
+}
+
+/* Floating Liquid Glass Panel */
+.authPane {
+  position: relative;
+  z-index: 5;
+  margin-left: clamp(2rem, 7vw, 8.5vw);
+  padding: 2rem 0;
+  width: clamp(380px, 30vw, 440px);
+}
+
+.glassPanel {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  padding: clamp(2rem, 2.8vw, 2.5rem);
+  border-radius: 30px;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.68) 0%,
+    rgba(255, 255, 255, 0.48) 55%,
+    rgba(255, 255, 255, 0.58) 100%
+  );
+  -webkit-backdrop-filter: blur(26px) saturate(135%);
+  backdrop-filter: blur(26px) saturate(135%);
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  box-shadow:
+    inset 1px 1px 0 rgba(255, 255, 255, 0.95),
+    inset -1px -1px 0 rgba(255, 255, 255, 0.45);
+  animation: glassEntrance 780ms cubic-bezier(0.22, 1, 0.36, 1) 220ms both;
+}
+
+.formHeightContainer {
+  overflow: hidden;
+  padding: 2px 4px;
+  margin: -2px -4px;
+  transition: height 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glassPanel {
+    background: rgba(255, 255, 255, 0.94);
+    border: 1px solid #e1e4e8;
+  }
+}
+
+@keyframes glassEntrance {
+  from {
+    opacity: 0;
+    transform: translate3d(-24px, 10px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.glassWatermark {
+  position: absolute;
+  right: -18px;
+  bottom: -18px;
+  width: 164px;
+  height: 164px;
+  opacity: 0.035;
+  pointer-events: none;
+  user-select: none;
+  z-index: 0;
+}
+
+.glassContent {
+  position: relative;
+  z-index: 1;
+}
+
+.formSwitchContainer {
+  animation: formSwitchFade 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes formSwitchFade {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* Staggered content reveal */
+.revealItem {
+  opacity: 0;
+  transform: translate3d(0, 12px, 0);
+  animation: revealUp 540ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes revealUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.staggerLogo { animation-delay: 280ms; }
+.staggerHeading { animation-delay: 340ms; }
+.staggerSubtitle { animation-delay: 400ms; }
+.staggerEmail { animation-delay: 460ms; }
+.staggerPassword { animation-delay: 520ms; }
+.staggerOptions { animation-delay: 580ms; }
+.staggerButton { animation-delay: 640ms; }
+.staggerSwitch { animation-delay: 700ms; }
+
+/* Brand Logo */
+.logoRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  margin-bottom: 1.375rem;
+}
+
+.logoIcon {
+  flex-shrink: 0;
+}
+
+.logoWordmark {
+  font-size: 1.375rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1;
+}
+
+.logoFleet {
+  color: #111111;
+}
+
+.logoAi {
+  color: #f97316;
+}
+
+/* Typography & Form */
+.authForm {
+  display: flex;
+  flex-direction: column;
+}
+
+.heading {
+  margin: 0 0 0.4375rem 0;
+  font-size: clamp(2.125rem, 2.8vw, 2.625rem);
+  font-weight: 650;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  color: #111111;
+}
+
+.subtitle {
+  margin: 0 0 1.75rem 0;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: #68707c;
+}
+
+.fieldGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-bottom: 1rem;
+}
+
+.label {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: #111111;
+}
+
+.inputWrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.leadingIcon {
+  position: absolute;
+  left: 0.9375rem;
+  color: #9ca3af;
+  pointer-events: none;
+  transition: color 180ms ease;
+}
+
+.inputWrapper:focus-within .leadingIcon {
+  color: #f97316;
+}
+
+.input {
+  width: 100%;
+  height: 52px;
+  padding: 0 1rem 0 2.625rem;
+  border: 1px solid rgba(209, 213, 219, 0.72);
+  border-radius: 14px;
+  background-color: rgba(255, 255, 255, 0.74);
+  color: #111111;
+  font-size: 0.9375rem;
+  outline: none;
+  transition: border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
+}
+
+.input::placeholder {
+  color: #9ca3af;
+}
+
+.input:focus {
+  background-color: rgba(255, 255, 255, 0.94);
+  border-color: #f97316;
+  box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.14);
+}
+
+.passwordInput {
+  padding-right: 3rem;
+}
+
+.eyeButton {
+  position: absolute;
+  right: 0.75rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: #68707c;
+  cursor: pointer;
+  transition: color 180ms ease;
+}
+
+.eyeButton:hover {
+  color: #111111;
+}
+
+.eyeButton:focus-visible {
+  outline: 2px solid #f97316;
+  outline-offset: 2px;
+}
+
+.optionsRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0.25rem 0 1.375rem 0;
+  font-size: 0.8125rem;
+}
+
+.disabledOption {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: #68707c;
+  opacity: 0.78;
+  cursor: not-allowed;
+}
+
+.checkbox {
+  width: 1rem;
+  height: 1rem;
+  accent-color: #f97316;
+}
+
+.disabledLink {
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-size: 0.8125rem;
+  color: #68707c;
+  opacity: 0.78;
+  cursor: not-allowed;
+}
+
+.actionStack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6875rem;
+}
+
+.submitButton {
+  width: 100%;
+  height: 54px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border: none;
+  border-radius: 16px;
+  background-color: #f97316;
+  color: #ffffff;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 180ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.submitButton:hover {
+  background-color: #ea580c;
+  transform: translateY(-1.5px);
+}
+
+.submitButton:active {
+  transform: translateY(0) scale(0.99);
+}
+
+.submitButton:focus-visible {
+  outline: 2px solid #ea580c;
+  outline-offset: 2px;
+}
+
+.submitButton:disabled,
+.demoButton:disabled {
+  opacity: 0.72;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.errorNotice {
+  margin: 0.875rem 0 0 0;
+  padding: 0.625rem 0.875rem;
+  border-radius: 12px;
+  background-color: rgba(254, 242, 242, 0.92);
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.buttonArrow {
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.submitButton:hover .buttonArrow {
+  transform: translateX(3px);
+}
+
+.demoButton {
+  width: 100%;
+  height: 44px;
+  border: 1px solid rgba(209, 213, 219, 0.78);
+  border-radius: 14px;
+  background-color: rgba(255, 255, 255, 0.68);
+  color: #111111;
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 180ms ease, border-color 180ms ease;
+}
+
+.demoButton:hover {
+  background-color: rgba(255, 255, 255, 0.92);
+  border-color: #cbd5e1;
+}
+
+.demoNotice {
+  margin: 0.875rem 0 0 0;
+  padding: 0.625rem 0.875rem;
+  border-radius: 12px;
+  background-color: rgba(255, 247, 237, 0.9);
+  border: 1px solid #fed7aa;
+  color: #9a3412;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.switchPrompt {
+  margin: 1.375rem 0 0 0;
+  font-size: 0.875rem;
+  color: #68707c;
+  text-align: center;
+}
+
+.switchLink {
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #f97316;
+  cursor: pointer;
+}
+
+.switchLink:hover {
+  color: #ea580c;
+  text-decoration: underline;
+}
+
+/* Video fallback / autoplay controls */
+.overlayControl {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  padding: 1.5rem;
+  background-color: rgba(255, 255, 255, 0.92);
+  color: #111111;
+  text-align: center;
+}
+
+.actionRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
+.primaryButton {
+  padding: 0.625rem 1.25rem;
+  border: 1px solid #f97316;
+  border-radius: 12px;
+  background-color: #f97316;
+  color: #ffffff;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.primaryButton:hover {
+  background-color: #ea580c;
+}
+
+.secondaryButton {
+  padding: 0.625rem 1.25rem;
+  border: 1px solid #e1e4e8;
+  border-radius: 12px;
+  background-color: #ffffff;
+  color: #111111;
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+/* Tablet */
+@media (max-width: 1100px) {
+  .authPane {
+    margin-left: 4vw;
+    width: 370px;
+  }
+
+  .glassPanel {
+    padding: 1.75rem;
+    -webkit-backdrop-filter: blur(18px) saturate(125%);
+    backdrop-filter: blur(18px) saturate(125%);
+  }
+}
+
+/* Mobile */
+@media (max-width: 860px) {
+  .landingRoot {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .videoStage {
+    position: relative;
+    height: 36dvh;
+    min-height: 210px;
+    flex-shrink: 0;
+  }
+
+  .authPane {
+    width: 100%;
+    margin-left: 0;
+    padding: 0.75rem 1rem 2rem;
+    flex: 1;
+  }
+
+  .glassPanel {
+    padding: 1.5rem;
+    border-radius: 24px;
+    -webkit-backdrop-filter: blur(16px) saturate(120%);
+    backdrop-filter: blur(16px) saturate(120%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glassPanel,
+  .revealItem,
+  .formSwitchContainer {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}

@@ -4,14 +4,15 @@ import {
   ChevronRight,
   History,
   Home,
+  LogOut,
   Truck,
   X,
   type LucideIcon,
 } from 'lucide-react';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useNavigate } from 'react-router-dom';
 import { BrandLogo } from '@/components/ui';
 import { navigationItems } from '@/config';
-import { useAppStore } from '@/stores';
+import { useAppStore, useAuthStore } from '@/stores';
 import type { NavItemConfig } from '@/types';
 import { cn } from '@/utils';
 
@@ -23,10 +24,18 @@ const iconMap: Record<NavItemConfig['iconName'], LucideIcon> = {
 };
 
 export function Sidebar() {
+  const navigate = useNavigate();
   const isCollapsed = useAppStore((state) => state.isSidebarCollapsed);
   const isMobileNavOpen = useAppStore((state) => state.isMobileNavOpen);
   const toggleSidebar = useAppStore((state) => state.toggleSidebar);
   const setMobileNavOpen = useAppStore((state) => state.setMobileNavOpen);
+  const logout = useAuthStore((state) => state.logout);
+
+  const handleLogout = () => {
+    setMobileNavOpen(false);
+    logout();
+    navigate('/', { replace: true });
+  };
 
   const renderNavLinks = (compact: boolean) => (
     <nav aria-label="Primary navigation" className="flex-1 space-y-1 px-2.5 py-4">
@@ -36,7 +45,7 @@ export function Sidebar() {
           <NavLink
             key={item.id}
             to={item.path}
-            end={item.path === '/'}
+            end={item.path === '/dashboard'}
             onClick={() => setMobileNavOpen(false)}
             title={compact ? item.label : undefined}
             className={({ isActive }) =>
@@ -90,7 +99,22 @@ export function Sidebar() {
       >
         {renderNavLinks(isCollapsed)}
 
-        <div className="border-t border-[var(--border-subtle)] p-2.5">
+        <div className="space-y-1 border-t border-[var(--border-subtle)] p-2.5">
+          <button
+            type="button"
+            onClick={handleLogout}
+            aria-label="Log out"
+            title={isCollapsed ? 'Log out' : undefined}
+            className={cn(
+              'flex w-full items-center gap-2 rounded-[var(--radius-md)] px-3 py-2 text-xs font-medium text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)]',
+              'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-teal-700)]',
+              isCollapsed && 'justify-center px-2',
+            )}
+          >
+            <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {!isCollapsed ? <span>Log out</span> : null}
+          </button>
+
           <button
             type="button"
             onClick={toggleSidebar}

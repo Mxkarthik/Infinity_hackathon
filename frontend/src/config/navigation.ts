@@ -4,7 +4,7 @@ export const navigationItems: readonly NavItemConfig[] = [
   {
     id: 'overview',
     label: 'Overview',
-    path: '/',
+    path: '/dashboard',
     pageTitle: 'Operations overview',
     pageSubtitle: 'Unified workspace for corridor demand, fleet allocation, and financial outcomes',
     iconName: 'home',
