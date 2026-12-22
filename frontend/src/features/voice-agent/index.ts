@@ -1,0 +1,1 @@
+export { VoiceAgentPlaceholder } from './VoiceAgentPlaceholder';
