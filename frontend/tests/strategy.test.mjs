@@ -69,3 +69,61 @@ test('adapter retains retry key, gets revision and distinguishes domain failure 
   assert.deepEqual(keys,[op.key,op.key]);
   assert.notEqual(op.key,newStrategyOperation(request).key);
 });
+
+import {voicePhase,voiceBusy,pendingDecision} from '../src/features/voice-agent/utils/strategyVoice.ts';
+
+test('server proposal releases connecting controls and locks duplicate decisions',()=>{
+  const confirmation={required:true,confirmationId:'server-id',expectedRevision:1,
+    summary:'Change diesel?',expiresAtIso:'2030-01-01T00:00:00Z'};
+  const turn={confirmation};
+  const pending=pendingDecision(turn,1,0);
+  assert.equal(pending.confirmationId,'server-id');
+  for(const phase of ['connecting','ready']){
+    const status=voicePhase(phase,!!pending,false,true);
+    assert.equal(status,'awaiting_confirmation');
+    assert.equal(voiceBusy(status),false);
+  }
+  assert.equal(voiceBusy(voicePhase('recalculating',true,false,false)),true);
+  assert.equal(pendingDecision(turn,2,0),null);
+  assert.equal(pendingDecision(turn,1,Date.parse(confirmation.expiresAtIso)),null);
+});
+
+test('approved voice proxy preserves binary multipart, locks path, method and CSRF',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'vq-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  mkdirSync(join(dir,'.local-demo'));
+  const token=crypto.randomUUID();
+  writeFileSync(join(dir,'.env'),'STRATEGY_DEMO_TOKEN='+token);
+  const root='/api/v1/strategies/'+crypto.randomUUID();
+  const payload=Buffer.from([255,0,13,10,128]);
+  let upstream;
+  const proxy=strategyMiddleware(dir,async(url,init)=>{
+    upstream={url,init};
+    return Response.json({ok:true});
+  });
+  const headers={host:'localhost:5173',origin:'http://localhost:5173','x-vq-session':'local',
+    'content-type':'multipart/form-data; boundary=abc',authorization:'evil'};
+  async function call(url,method='POST'){
+    const req=Object.assign(Readable.from([payload]),{url,method,headers,socket:{remoteAddress:'127.0.0.1'}});
+    let body;
+    const res={setHeader(k,v){if(k==='Set-Cookie')headers.cookie=v.split(';')[0]},end(s){body=JSON.parse(s)}};
+    await proxy(req,res,()=>assert.fail());
+    return {status:res.statusCode,...body};
+  }
+  const session='/api/demo/session', path=root+'/voice/turn';
+  const {challenge}=await call(session);
+  writeFileSync(join(dir,'.local-demo','approve-'+challenge),'approved');
+  const {csrf}=await call(session);
+  assert.equal((await call(path)).status,403);
+  headers['x-vq-csrf']=csrf;
+  assert.equal((await call(path,'GET')).status,404);
+  assert.equal((await call(path+'?other')).status,404);
+  assert.equal((await call(path)).status,200);
+  assert.equal(upstream.init.headers.Authorization,'Bearer '+token);
+  assert.equal(upstream.init.headers['Content-Type'],headers['content-type']);
+  assert.deepEqual(Buffer.from(upstream.init.body),payload);
+  assert.equal((await call(root+'/revisions','GET')).status,200);
+  headers['content-type']='application/json';
+  assert.equal((await call(path)).status,400);
+  for(const name of ['text','confirm']) assert.equal((await call(root+'/voice/'+name)).status,200);
+});

@@ -41,7 +41,11 @@ export function strategyMiddleware(backendDir: string, transport = fetch): Conne
 
     const handshake = path === '/api/demo/session' && req.method === 'POST';
     const create = path === base && req.method === 'POST';
-    const strategy = create || (req.method === 'GET' && idPath.test(path));
+    const suffix = path.slice(base.length + 37);
+    const scoped = idPath.test(path.slice(0, base.length + 37));
+    const voice = scoped && req.method === 'POST' && ['/voice/text','/voice/turn','/voice/confirm'].includes(suffix);
+    const audio = voice && suffix === '/voice/turn';
+    const strategy = create || voice || (scoped && req.method === 'GET' && (suffix === '' || suffix === '/revisions'));
     const replay = req.method === 'GET' && path === '/api/demo/allocation';
     const planning = req.method === 'POST' &&
       (path === '/api/v1/demand/forecast' || path === '/api/v1/optimization/allocate');
@@ -91,7 +95,7 @@ export function strategyMiddleware(backendDir: string, transport = fetch): Conne
         return send(503, {code:'REPLAY_UNAVAILABLE'});
       }
     }
-    if (planning && !/^application\/json(?:;|$)/i.test(req.headers['content-type'] ?? '')) {
+    if ((planning || (voice && !audio)) && !/^application\/json(?:;|$)/i.test(req.headers['content-type'] ?? '')) {
       return send(400, {code:'JSON_REQUIRED'});
     }
     const key = req.headers['idempotency-key'];
@@ -108,22 +112,26 @@ export function strategyMiddleware(backendDir: string, transport = fetch): Conne
     try {
       const headers: Record<string,string> = { Accept:'application/json' };
       if (strategy) headers.Authorization = 'Bearer ' + token;
-      let body: string | undefined;
-      if (create || planning) {
-        headers['Content-Type'] = 'application/json';
+      let body: string | Uint8Array<ArrayBuffer> | undefined;
+      if (create || planning || voice) {
+        const type = req.headers['content-type'] ?? '';
+        if (audio && !/^multipart\/form-data;\s*boundary=(?:"[^"]+"|[\w.-]+)$/i.test(type)) {
+          return send(400,{code:'MULTIPART_REQUIRED'});
+        }
+        headers['Content-Type'] = audio ? type : 'application/json';
         if (create) headers['Idempotency-Key'] = String(key);
         let size = 0;
         const chunks: Buffer[] = [];
         for await (const chunk of req) {
           size += chunk.length;
-          if (size > 1048576) return send(413,{code:'PAYLOAD_TOO_LARGE'});
+          if (size > (audio ? 11 * 1024 * 1024 : 1048576)) return send(413,{code:'PAYLOAD_TOO_LARGE'});
           chunks.push(chunk);
         }
-        body = Buffer.concat(chunks).toString('utf8');
+        body = audio ? new Uint8Array(Buffer.concat(chunks)) : Buffer.concat(chunks).toString('utf8');
       }
       // No incoming authorization, cookies, redirects, arbitrary query fields or client-specified destinations.
       const upstream = await transport('http://127.0.0.1:4000'+path, {
-        method:req.method, headers, body, redirect:'manual', signal:AbortSignal.timeout(30000),
+        method:req.method, headers, body, redirect:'manual', signal:AbortSignal.timeout(voice ? 90000 : 30000),
       });
       if (upstream.status >= 300 && upstream.status < 400) return send(502,{code:'UNEXPECTED_REDIRECT'});
       const payload = await upstream.text();

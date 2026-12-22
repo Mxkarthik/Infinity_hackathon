@@ -5,6 +5,7 @@ import type { PlanningRequest } from '@/features/fleet-allocation/types/planning
 
 // One authoritative envelope. IDs, domain status, provenance and result come from this same revision.
 interface StrategyState {
+  instructions: Record<number,string>;
   active: StrategyRevision | null;
   loading: boolean;
   error: StrategyTransportError | null;
@@ -13,12 +14,12 @@ interface StrategyState {
 }
 
 export const useStrategyStore = create<StrategyState>((set,get) => ({
-  active:null, loading:false, error:null, pending:null,
+  instructions:{}, active:null, loading:false, error:null, pending:null,
   async run(request) {
     if (get().loading) return;
     const retry = get().pending;
     const operation = retry?.request.requestId === request.requestId ? retry : newStrategyOperation(request);
-    set({active:null, loading:true, error:null, pending:operation});
+    set({instructions:{},active:null, loading:true, error:null, pending:operation});
     try {
       const active = await createStrategy(operation);
       set({active, loading:false, pending:null});

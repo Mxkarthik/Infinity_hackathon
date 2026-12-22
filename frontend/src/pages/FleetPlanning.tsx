@@ -1,3 +1,4 @@
+import { ServerComparisonCard } from '@/features/voice-agent/components/OptimizationComparisonCard';
 import { PlanningInsights } from '@/features/fleet-planning/components/PlanningInsights';
 import { candidateRoute, strategyView } from '@/features/fleet-planning/strategyView';
 import { FinancialOverview } from '@/features/financial-analysis/components/FinancialOverview';
@@ -210,7 +211,7 @@ export function FleetPlanning() {
 
     if (hydratedShipmentIdRef.current !== preferred.id) {
       hydratedShipmentIdRef.current = preferred.id;
-      hydrateFromFreight(preferred);
+      if (!backend || !usePlanningStore.getState().preparedRequest || preferred.id !== usePlanningStore.getState().shipment.shipmentId) hydrateFromFreight(preferred);
       fitCorridorBounds(preferred.originCoordinates, preferred.destinationCoordinates);
     }
   }, [selectedShipmentFromMap, opportunities, hydrateFromFreight, fitCorridorBounds]);
@@ -265,7 +266,7 @@ export function FleetPlanning() {
 
   const hasValidSimulation =
     simStatus === 'success' && currentResponse?.status === 'success';
-  const showAssistant = isAssistantVisibleForSimulation({
+  const showAssistant = backend ? Boolean(active && !assistantDismissed) : isAssistantVisibleForSimulation({
     simulationStatus: simStatus,
     responseStatus: currentResponse?.status ?? null,
     isDismissed: assistantDismissed,
@@ -427,6 +428,7 @@ export function FleetPlanning() {
     try {
       if (backend) {
         useSimulationStore.getState().clearSimulation();
+        setAssistantDismissed(false);
         await strategy.run(request);
         return;
       }
@@ -505,6 +507,8 @@ export function FleetPlanning() {
               <>Strategy {active.strategyId} · Revision {active.revision} · {active.status}
                 {' — '}{active.result.statusMessage}</>}
           </span>
+          {!active && !strategy.loading && <span>Run Simulation to use Fleet Assistant.</span>}
+          {active && assistantDismissed && <Button size="sm" onClick={()=>setAssistantDismissed(false)}>Open Fleet Assistant</Button>}
           {active && <div className="w-full space-y-1 text-xs text-slate-700">
             {!active.provenance.fleetSnapshotAvailable && <p>Trusted fleet evidence unavailable for this scenario.</p>}
             {!candidate && <p>No current recommendation. Expenditure and contribution unavailable.</p>}
@@ -626,7 +630,9 @@ export function FleetPlanning() {
           onFitRoute={handleFitRoute}
         />
 
-        {showAssistant && currentResponse ? (
+        {showAssistant && active ? <PostSimulationAssistant key={active.strategyId} revision={active}
+          shipmentId={shipment.shipmentId} simulationResponse={active.result} isOutdated={false}
+          onClose={()=>setAssistantDismissed(true)}/> : showAssistant && currentResponse ? (
           <PostSimulationAssistant
             shipmentId={shipment.shipmentId}
             simulationResponse={currentResponse}
@@ -636,6 +642,7 @@ export function FleetPlanning() {
         ) : null}
       </div>
 
+      {active?.comparison && <ServerComparisonCard comparison={active.comparison}/>}
       {/* Bottom 3-Column Glass Decision Row */}
       <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,0.92fr)_minmax(0,1.12fr)]">
         <RouteComparisonPanel

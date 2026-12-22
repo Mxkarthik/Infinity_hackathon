@@ -23,7 +23,7 @@ export class StrategyTransportError extends Error {
 async function send(path: string, options: RequestInit) {
   let res: Response;
   try {
-    res = await fetch(path, {...options, redirect:'error', credentials:'same-origin', signal:AbortSignal.timeout(35000)});
+    res = await fetch(path, {...options, redirect:'error', credentials:'same-origin', signal:AbortSignal.timeout(path.includes('/voice/') ? 95000 : 35000)});
   } catch {
     throw new StrategyTransportError('Connection failed. Check the local Vite and backend servers, then retry.',0);
   }
@@ -46,9 +46,9 @@ export async function localRequest(path: string, body?: unknown, key?: string) {
   const session = await send('/api/demo/session',{method:'POST',headers:{'X-VQ-Session':'local'}});
   if (typeof session?.csrf !== 'string') throw new StrategyTransportError('Invalid demo session.',403);
   const headers: Record<string,string> = {'X-VQ-CSRF':session.csrf};
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (body !== undefined && !(body instanceof FormData)) headers['Content-Type'] = 'application/json';
   if (key) headers['Idempotency-Key'] = key;
-  return send(path, { method: body === undefined ? 'GET' : 'POST', headers, body: JSON.stringify(body) });
+  return send(path, { method: body === undefined ? 'GET' : 'POST', headers, body: body instanceof FormData ? body : JSON.stringify(body) });
 }
 
 async function requestRevision(id: string | null, operation?: StrategyOperation): Promise<StrategyRevision> {
@@ -67,3 +67,12 @@ async function requestRevision(id: string | null, operation?: StrategyOperation)
 
 export const createStrategy = (operation: StrategyOperation) => requestRevision(null,operation);
 export const getStrategy = (id: string) => requestRevision(id);
+
+export async function getRevisions(id: string): Promise<StrategyRevision[]> {
+  const {revisions} = await localRequest('/api/v1/strategies/'+encodeURIComponent(id)+'/revisions');
+  if (!Array.isArray(revisions) || !revisions.length ||
+      revisions.some((row,i)=>row.strategyId !== id || row.revision !== i+1 || !row.result)) {
+    throw new Error('Invalid revision history.');
+  }
+  return revisions;
+}

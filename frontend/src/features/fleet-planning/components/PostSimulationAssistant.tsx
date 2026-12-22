@@ -1,4 +1,8 @@
-import { useState, type FormEvent } from 'react';
+import { useStrategyVoice } from '@/features/voice-agent/hooks/useStrategyVoice';
+import { voiceBusy } from '@/features/voice-agent/utils/strategyVoice';
+import { ServerProposalCard } from '@/features/voice-agent/components/VoiceProposalCard';
+import type { StrategyRevision } from '@/types/strategy.types';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   CheckCircle2,
   Loader2,
@@ -32,21 +36,31 @@ export interface PostSimulationAssistantProps {
  * - Microphone NEVER activates automatically — explicit owner click required.
  * - Summary bullets strictly reflect actual evaluator output (never hardcoded values).
  */
-export function PostSimulationAssistant({
+export function PostSimulationAssistant(props: PostSimulationAssistantProps & {revision?: StrategyRevision}) {
+  return props.revision ? <BackendAssistant {...props} revision={props.revision}/> : <LegacyAssistant {...props}/>;
+}
+
+function BackendAssistant(props: PostSimulationAssistantProps & {revision: StrategyRevision}) {
+  const voice = useStrategyVoice(props.revision);
+  return <AssistantView {...props} voice={voice}/>;
+}
+
+function LegacyAssistant(props: PostSimulationAssistantProps) {
+  const voice = useVoiceSession();
+  return <AssistantView {...props} voice={voice}/>;
+}
+
+function AssistantView({
+  voice,
   shipmentId,
   simulationResponse,
   isOutdated,
   onClose,
-}: PostSimulationAssistantProps) {
-  const voice = useVoiceSession();
+}: PostSimulationAssistantProps & {voice: ReturnType<typeof useVoiceSession> | ReturnType<typeof useStrategyVoice>}) {
   const [textDraft, setTextDraft] = useState('');
 
   const rec = simulationResponse.recommendedStrategy;
-  const isBusy =
-    voice.status === 'processing' ||
-    voice.status === 'recalculating' ||
-    voice.status === 'connecting' ||
-    voice.status === 'requesting_permission';
+  const isBusy = voiceBusy(voice.status);
   const isRecording = voice.recorder.isRecording;
   const isSpeaking = voice.status === 'speaking';
   const isOffline = voice.backendStatus === 'offline';
@@ -85,6 +99,10 @@ export function PostSimulationAssistant({
     onClose();
   };
 
+  const transcript = useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    if (transcript.current) transcript.current.scrollTop = transcript.current.scrollHeight;
+  },[voice.messages]);
   const recentMessages = voice.messages.slice(-3);
 
   return (
@@ -169,7 +187,7 @@ export function PostSimulationAssistant({
       </div>
 
       {/* Grounded Simulation Summary Card + Live Transcript / Proposals */}
-      <div className="flex-1 space-y-2.5 overflow-y-auto px-3.5 py-2 text-xs">
+      <div ref={transcript} className="flex-1 space-y-2.5 overflow-y-auto px-3.5 py-2 text-xs">
         <div className="rounded-[14px] border border-white/80 bg-white/70 p-3 shadow-[0_4px_14px_rgba(15,49,58,0.05)]">
           <p className="text-[11px] font-semibold text-[#10242d]">
             Fleet plan analyzed for <span className="font-mono">{shipmentId}</span>.
@@ -180,7 +198,7 @@ export function PostSimulationAssistant({
               <li className="flex items-start gap-1.5">
                 <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#059669]" aria-hidden="true" />
                 <span>
-                  Route: <strong>{rec.label.split(' — ')[0]}</strong> ({rec.distanceKm} km,{' '}
+                  {rec.routeProvider === 'synthetic_replay' ? 'Synthetic route' : 'Route'}: <strong>{rec.label.split(' — ')[0]}</strong> ({rec.distanceKm} km,{' '}
                   {rec.travelDurationMinutes} min)
                 </span>
               </li>
@@ -210,7 +228,7 @@ export function PostSimulationAssistant({
             </ul>
           ) : (
             <p className="mt-1.5 text-[11px] text-[#b45309]">
-              No feasible strategy satisfied the active constraints.
+              {simulationResponse.statusMessage ?? 'No recommendation available.'}
             </p>
           )}
         </div>
@@ -230,17 +248,6 @@ export function PostSimulationAssistant({
           >
             {voice.error.message}
           </p>
-        ) : null}
-
-        {/* Human-in-the-loop planning update card */}
-        {voice.pendingProposalPreview ? (
-          <VoiceProposalCard
-            proposal={voice.pendingProposalPreview}
-            isBusy={isBusy}
-            onConfirm={(p) => void voice.handleConfirmProposal(p)}
-            onReject={(p) => voice.handleRejectProposal(p)}
-            onDismiss={voice.handleDismissProposal}
-          />
         ) : null}
 
         {/* Compact recent transcript */}
@@ -264,6 +271,20 @@ export function PostSimulationAssistant({
             ))}
           </div>
         ) : null}
+        {/* Human-in-the-loop planning update card */}
+        { 'pending' in voice ? <>
+          {voice.pending?.summary && <ServerProposalCard summary={voice.pending.summary} busy={isBusy || isRecording} decide={voice.decide}/>}
+          {voice.playAgain && !voice.isMuted && <button disabled={isBusy || isRecording} onClick={voice.playAgain} className="underline">Replay reply</button>}
+        </> : voice.pendingProposalPreview ? (
+          <VoiceProposalCard
+            proposal={voice.pendingProposalPreview}
+            isBusy={isBusy}
+            onConfirm={(p) => void voice.handleConfirmProposal(p)}
+            onReject={(p) => voice.handleRejectProposal(p)}
+            onDismiss={voice.handleDismissProposal}
+          />
+        ) : null}
+
       </div>
 
       {/* Compact inline text fallback */}
@@ -275,14 +296,14 @@ export function PostSimulationAssistant({
           type="text"
           value={textDraft}
           onChange={(e) => setTextDraft(e.target.value)}
-          disabled={isBusy}
+          disabled={isBusy || isRecording}
           placeholder="Ask or change constraint…"
           aria-label="Send message to Fleet Assistant"
           className="h-8 min-w-0 flex-1 rounded-full border border-white/85 bg-white/78 px-3 text-[11px] text-[#10242d] placeholder:text-[#647780] focus:border-[#087568] focus:bg-white focus:outline-none"
         />
         <button
           type="submit"
-          disabled={!textDraft.trim() || isBusy}
+          disabled={!textDraft.trim() || isBusy || isRecording}
           aria-label="Send text instruction"
           className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#087568] text-white disabled:opacity-45"
         >
