@@ -1,3 +1,4 @@
+import type { Map as MapLibreMap } from 'maplibre-gl';
 import type { FeatureCollection, LineString, MultiLineString, Point } from 'geojson';
 import type { CorridorHub, FreightAvailabilityStatus } from '@/types';
 import type { MapAppearance } from './theme/mapTheme.tokens';
@@ -147,13 +148,24 @@ export interface MapErrorInfo {
   recoverable: boolean;
 }
 
+export interface MapInstanceContext {
+  map: MapLibreMap | null;
+  isLoaded: boolean;
+  styleVersion: number;
+  mapTheme: MapTheme;
+}
+
 export interface MapViewProps {
   initialCenter: LngLatTuple;
   initialZoom: number;
+  initialPitch?: number;
+  initialBearing?: number;
   styleUrl?: string;
   darkStyleUrl?: string;
   mapTheme?: MapTheme;
   onMapThemeChange?: (theme: MapTheme) => void;
+  styleTransform?: (map: MapLibreMap, theme: MapTheme) => void;
+  onMapInstanceChange?: (context: MapInstanceContext) => void;
   freightGeoJson: FreightFeatureCollection;
   demandGeoJson?: DemandFeatureCollection;
   vehicleGeoJson?: VehicleFeatureCollection;
@@ -178,5 +190,19 @@ export interface MapViewProps {
   onMapError?: (error: MapErrorInfo) => void;
   showControls?: boolean;
   showLegend?: boolean;
+  showHoverTooltip?: boolean;
+  /** Reposition appearance/navigation stack to upper-left when a right floating panel is present */
+  controlsSide?: 'split' | 'left';
+  /** Measured camera padding offset applied only on viewport fly/fit commands */
+  cameraPadding?: {
+    top?: number;
+    right?: number;
+    bottom?: number;
+    left?: number;
+  };
+  /** Horizontal offset (px) keeping popups and route summary clear of an expanded right floating panel */
+  rightOverlayOffsetPx?: number;
+  /** Horizontal offset (px) shifting the bottom-right MapControlDock left of an expanded Freight Explorer */
+  rightDockOffsetPx?: number;
   className?: string;
 }

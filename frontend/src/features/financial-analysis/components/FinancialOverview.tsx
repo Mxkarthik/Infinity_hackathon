@@ -51,14 +51,18 @@ export function FinancialOverview({
       aria-label="Simulation financial key performance indicators"
       className={
         isOutdated
-          ? 'grid grid-cols-2 gap-3 opacity-65 lg:grid-cols-4'
-          : 'grid grid-cols-2 gap-3 lg:grid-cols-4'
+          ? 'grid grid-cols-1 gap-2.5 opacity-65 sm:grid-cols-2 sm:gap-3 xl:grid-cols-4'
+          : 'grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3 xl:grid-cols-4'
       }
     >
-      {cards.map(({ label, value, hint, icon: Icon, tone }) => (
-        <Card key={label} className="flex items-center gap-3 px-4 py-3">
+      {cards.map(({ label, value, hint, icon: Icon, tone }, idx) => (
+        <Card
+          key={label}
+          variant={idx === 1 ? 'hero' : 'default'}
+          className="v27-interactive-card flex min-w-0 items-center gap-3 overflow-hidden px-4 py-3"
+        >
           <div
-            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-md)] ${tone}`}
+            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-md)] ring-1 ring-inset ring-black/6 ${tone}`}
           >
             <Icon className="h-4 w-4" aria-hidden="true" />
           </div>
@@ -66,7 +70,7 @@ export function FinancialOverview({
             <p className="truncate text-[10px] font-medium text-[var(--text-muted)]">
               {label}
             </p>
-            <p className="mt-0.5 text-lg font-bold tracking-tight text-[var(--text-primary)]">
+            <p className="font-display mt-0.5 text-xl font-bold text-[var(--text-primary)]">
               {value}
             </p>
             <p className="truncate text-[10px] text-[var(--text-subtle)]">{hint}</p>

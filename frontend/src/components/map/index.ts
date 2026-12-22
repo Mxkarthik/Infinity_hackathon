@@ -1,4 +1,5 @@
 export { MapView } from './MapView';
+export { MapControlDock, type MapControlDockProps } from './MapControlDock';
 export { MapControls, type MapControlsProps } from './MapControls';
 export { MapLegend, type MapLegendProps } from './MapLegend';
 export { MapLoadingState, type MapLoadingStateProps } from './MapLoadingState';

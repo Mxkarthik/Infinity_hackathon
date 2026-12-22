@@ -24,10 +24,10 @@ export function PlaceholderPanel({
 }: PlaceholderPanelProps) {
   return (
     <Card className={cn('flex flex-col overflow-hidden', className)}>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-5 py-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--surface-subtle)]/70 px-5 py-3.5">
         <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <h2 className="truncate text-sm font-semibold text-[var(--text-primary)]">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="font-display truncate text-[15px] font-bold text-[var(--text-primary)]">
               {title}
             </h2>
             {badgeText ? <Badge variant={badgeVariant}>{badgeText}</Badge> : null}

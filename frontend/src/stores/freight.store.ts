@@ -32,6 +32,8 @@ export interface FreightFiltersState {
   minWeightTonnes: number | null;
   /** Maximum cargo weight in tonnes (null = no upper bound) */
   maxWeightTonnes: number | null;
+  /** Local search query matching ID, cargo category, origin, or destination */
+  searchQuery: string;
 }
 
 export interface FreightKpiSummary {
@@ -49,7 +51,35 @@ export const INITIAL_FREIGHT_FILTERS: FreightFiltersState = {
   availabilityStatus: 'all',
   minWeightTonnes: null,
   maxWeightTonnes: null,
+  searchQuery: '',
 };
+
+const EXPLORER_OPEN_STORAGE_KEY = 'fleetai.freightExplorer.open';
+
+function readStoredExplorerOpen(): boolean {
+  if (typeof window === 'undefined') {
+    return true;
+  }
+  try {
+    const raw = window.localStorage.getItem(EXPLORER_OPEN_STORAGE_KEY);
+    if (raw === 'false') return false;
+    if (raw === 'true') return true;
+  } catch {
+    // Ignore storage errors (private browsing / restricted context)
+  }
+  return true;
+}
+
+function writeStoredExplorerOpen(open: boolean): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  try {
+    window.localStorage.setItem(EXPLORER_OPEN_STORAGE_KEY, open ? 'true' : 'false');
+  } catch {
+    // Non-fatal UI preference error
+  }
+}
 
 export interface FreightStoreState {
   opportunities: FreightOpportunity[];
@@ -66,6 +96,8 @@ export interface FreightStoreState {
   /** Monotonically increasing counter used to trigger map viewport focus updates */
   focusRequestId: number;
   focusKind: 'region' | 'freight' | 'reset' | null;
+  /** Persisted UI preference for Floating Freight Explorer expanded/collapsed state */
+  isExplorerOpen: boolean;
 
   loadFreightOpportunities: () => Promise<void>;
   selectFreight: (freightId: string | null, focusMap?: boolean) => void;
@@ -76,6 +108,8 @@ export interface FreightStoreState {
   toggleLayerVisibility: (layerKey: keyof MapLayerVisibility) => void;
   saveShipmentForPlanning: (freight: FreightOpportunity) => void;
   clearShipmentForPlanning: () => void;
+  setExplorerOpen: (open: boolean) => void;
+  toggleExplorerOpen: () => void;
 }
 
 export const useFreightStore = create<FreightStoreState>((set, get) => ({
@@ -95,6 +129,7 @@ export const useFreightStore = create<FreightStoreState>((set, get) => ({
   lastFetchedAt: null,
   focusRequestId: 0,
   focusKind: null,
+  isExplorerOpen: readStoredExplorerOpen(),
 
   loadFreightOpportunities: async () => {
     const currentStatus = get().status;
@@ -176,6 +211,18 @@ export const useFreightStore = create<FreightStoreState>((set, get) => ({
     set({
       selectedShipmentForPlanning: null,
     }),
+
+  setExplorerOpen: (open) => {
+    writeStoredExplorerOpen(open);
+    set({ isExplorerOpen: open });
+  },
+
+  toggleExplorerOpen: () =>
+    set((state) => {
+      const next = !state.isExplorerOpen;
+      writeStoredExplorerOpen(next);
+      return { isExplorerOpen: next };
+    }),
 }));
 
 /* -------------------------------------------------------------------------- */
@@ -189,7 +236,8 @@ export function hasActiveFilters(filters: FreightFiltersState): boolean {
     filters.cargoCategory !== 'all' ||
     filters.availabilityStatus !== 'all' ||
     filters.minWeightTonnes !== null ||
-    filters.maxWeightTonnes !== null
+    filters.maxWeightTonnes !== null ||
+    filters.searchQuery.trim().length > 0
   );
 }
 
@@ -197,6 +245,8 @@ export function selectFilteredFreightOpportunities(
   opportunities: readonly FreightOpportunity[],
   filters: FreightFiltersState,
 ): FreightOpportunity[] {
+  const needle = filters.searchQuery.trim().toLowerCase();
+
   return opportunities.filter((item) => {
     if (filters.origin !== 'all' && item.origin !== filters.origin) {
       return false;
@@ -219,6 +269,12 @@ export function selectFilteredFreightOpportunities(
     }
     if (filters.maxWeightTonnes !== null && weightTonnes > filters.maxWeightTonnes) {
       return false;
+    }
+    if (needle.length > 0) {
+      const haystack = `${item.id} ${item.cargoCategory} ${item.origin} ${item.destination}`.toLowerCase();
+      if (!haystack.includes(needle)) {
+        return false;
+      }
     }
     return true;
   });

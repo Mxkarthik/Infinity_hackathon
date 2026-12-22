@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   DEFAULT_OVERVIEW_CENTER,
@@ -6,8 +6,9 @@ import {
   MapView,
   REGION_DEFINITIONS,
 } from '@/components/map';
+import { WorkflowPipelineBanner } from '@/components/ui';
 import {
-  FreightDemandPanel,
+  FloatingFreightExplorer,
   FreightKpiStrip,
   RegionalDemandSummary,
   useFreightData,
@@ -16,13 +17,16 @@ import { formatPickupWindow } from '@/utils';
 import type { FreightOpportunity } from '@/types';
 
 /**
- * Map-first Overview / Dashboard control center:
- * - Compact 4-card KPI strip dynamically derived from the freight dataset
- * - Main workspace: ~72% interactive MapLibre GL JS map, ~28% freight explorer & details
- * - Compact regional demand summary strip below (synthetic placeholder disclaimer visible)
+ * Map-first Overview / Logistics Control Tower:
+ * - Full-width interactive MapLibre GL JS workspace
+ * - Repositioned upper-left map controls (region, layers, light/dark, nav stack)
+ * - Floating opaque-white Freight Explorer anchored upper-right (collapses to pill; bottom sheet on mobile)
+ * - Panel-aware camera padding & popup offset keeping selected markers unobstructed
  */
 export function Dashboard() {
   const navigate = useNavigate();
+  const [explorerWidthPx, setExplorerWidthPx] = useState(0);
+
   const {
     opportunities,
     filteredOpportunities,
@@ -45,6 +49,8 @@ export function Dashboard() {
     demandGeoJson,
     selectedDestinationGeoJson,
     focusTarget,
+    isExplorerOpen,
+    setExplorerOpen,
     loadFreightOpportunities,
     selectFreight,
     setSelectedRegion,
@@ -77,6 +83,8 @@ export function Dashboard() {
     [selectFreight],
   );
 
+  const rightInsetPx = isExplorerOpen && explorerWidthPx > 0 ? explorerWidthPx + 28 : 16;
+
   return (
     <div className="flex flex-col gap-3.5">
       {/* Compact KPI summary strip */}
@@ -88,11 +96,18 @@ export function Dashboard() {
         hasError={status === 'error'}
       />
 
-      {/* Primary map-first workspace (~70% map / ~30% freight explorer) */}
-      <div className="grid grid-cols-1 gap-3.5 xl:h-[calc(100vh-248px)] xl:min-h-[500px] xl:grid-cols-[minmax(0,7fr)_minmax(340px,3fr)]">
+      {/* Full-width Map-First Workspace with Floating Freight Explorer + Bottom-Right Control Dock */}
+      <div className="relative h-[580px] w-full md:h-[calc(100vh-238px)] md:min-h-[500px] md:max-h-[760px]">
         <MapView
           initialCenter={DEFAULT_OVERVIEW_CENTER}
           initialZoom={DEFAULT_OVERVIEW_ZOOM}
+          cameraPadding={
+            isExplorerOpen && explorerWidthPx > 0
+              ? { top: 44, right: rightInsetPx, bottom: 96, left: 48 }
+              : { top: 44, right: 24, bottom: 96, left: 48 }
+          }
+          rightOverlayOffsetPx={rightInsetPx}
+          rightDockOffsetPx={rightInsetPx}
           freightGeoJson={freightGeoJson}
           demandGeoJson={demandGeoJson}
           selectedDestinationGeoJson={selectedDestinationGeoJson}
@@ -130,12 +145,12 @@ export function Dashboard() {
           onRegionChange={setSelectedRegion}
           onToggleLayer={toggleLayerVisibility}
           onResetViewport={requestResetViewport}
-          className="h-[460px] xl:h-full"
+          className="h-full min-h-0"
         />
 
-        <FreightDemandPanel
+        <FloatingFreightExplorer
+          allOpportunities={opportunities}
           opportunities={filteredOpportunities}
-          totalCount={opportunities.length}
           selectedFreight={selectedFreight}
           selectedShipmentForPlanningId={selectedShipmentForPlanning?.id ?? null}
           filters={filters}
@@ -145,14 +160,19 @@ export function Dashboard() {
           error={error}
           dataMode={dataMode}
           dataSourceLabel={dataSourceLabel}
+          isOpen={isExplorerOpen}
+          onSetOpen={setExplorerOpen}
           onSelectFreight={handleSelectFreightFromList}
           onUpdateFilters={updateFilters}
           onResetFilters={resetFilters}
           onRetryLoad={() => void loadFreightOpportunities()}
           onPlanShipment={handlePlanShipment}
-          className="max-h-[560px] xl:h-full xl:max-h-none"
+          onMeasuredWidthChange={setExplorerWidthPx}
         />
       </div>
+
+      {/* Transportation workflow below the map (matching reference hierarchy) */}
+      <WorkflowPipelineBanner activeStep="demand" />
 
       {/* Regional demand overview (synthetic forecast vs confirmed cargo kept separate) */}
       <RegionalDemandSummary

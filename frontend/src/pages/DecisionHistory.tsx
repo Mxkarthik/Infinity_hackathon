@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { ArrowRight, CheckCircle2, History } from 'lucide-react';
-import { Badge, Button, Card, EmptyState, PlaceholderPanel } from '@/components/ui';
+import { Badge, Button, Card, EmptyState, PlaceholderPanel, WorkflowPipelineBanner } from '@/components/ui';
 import { RevisionComparison } from '@/features/route-simulation';
 import { useDispatchStore, useSimulationStore } from '@/stores';
 import { formatCurrencyInr, formatDateTimeShort } from '@/utils';
@@ -14,6 +14,8 @@ export function DecisionHistory() {
 
   return (
     <div className="space-y-4">
+      <WorkflowPipelineBanner activeStep="approve" />
+
       {/* Approved Dispatch Assignments */}
       {assignments.length > 0 ? (
         <PlaceholderPanel
@@ -24,7 +26,11 @@ export function DecisionHistory() {
         >
           <div className="space-y-2.5">
             {assignments.map((a) => (
-              <Card key={a.assignmentId} className="p-3.5 text-xs">
+              <Card
+                key={a.assignmentId}
+                variant={a.assignmentStatus === 'cancelled' ? 'inset' : 'hero'}
+                className="v27-interactive-card border-l-4 border-l-[#006452] p-3.5 text-xs"
+              >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <CheckCircle2
@@ -119,7 +125,7 @@ export function DecisionHistory() {
       <PlaceholderPanel
         title="Decision revision log"
         subtitle="Versioned audit trail of initial plans, manual what-if updates, and confirmed changes"
-        badgeText={revisions.length > 0 ? `${revisions.length} revision(s)` : 'Phase 05'}
+        badgeText={revisions.length > 0 ? `${revisions.length} revision(s)` : 'Audit ledger'}
         badgeVariant={revisions.length > 0 ? 'brand' : 'neutral'}
         action={
           <Link to={revisions.length > 0 ? '/simulation' : '/fleet-planning'}>
@@ -148,7 +154,10 @@ export function DecisionHistory() {
                 rev.previousResponse?.recommendedStrategy?.label.split(' — ')[0] ?? null;
               const revShort = rec?.label.split(' — ')[0] ?? 'None';
               return (
-                <Card key={rev.revisionId} className="space-y-3 p-4 text-xs">
+                <Card
+                  key={rev.revisionId}
+                  className="v27-interactive-card space-y-3 border-l-4 border-l-[#0d8874] p-4 text-xs"
+                >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono font-bold text-[var(--text-primary)]">

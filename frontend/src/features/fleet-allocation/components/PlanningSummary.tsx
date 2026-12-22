@@ -43,7 +43,7 @@ export function PlanningSummary({
             <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
             <div>
               <p className="font-semibold">
-                Planning inputs validated. Route simulation integration pending.
+                Planning inputs validated and ready for route simulation.
               </p>
               <p className="text-[11px] text-[var(--text-secondary)]">
                 Prepared {preparedRequest.requestId} ·{' '}

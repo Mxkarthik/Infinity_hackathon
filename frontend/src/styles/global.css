@@ -1,8 +1,34 @@
 @import "tailwindcss";
 @import "./tokens.css";
 
+/* Bundled MINDSTONE V24 OFL fonts (zero external font latency) */
+@font-face {
+  font-family: 'Inter';
+  src: url('/fonts/400Regular.woff') format('woff');
+  font-weight: 400 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Inter';
+  src: url('/fonts/700Bold.woff') format('woff');
+  font-weight: 600 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Display';
+  src: url('/fonts/display.woff') format('woff');
+  font-weight: 600 800;
+  font-style: normal;
+  font-display: swap;
+}
+
 @theme inline {
   --font-sans: var(--font-sans);
+  --font-display: var(--font-display);
   --color-canvas: var(--surface-canvas);
   --color-surface: var(--surface-card);
   --color-surface-subtle: var(--surface-subtle);
@@ -10,6 +36,7 @@
   --color-brand: var(--color-teal-700);
   --color-brand-hover: var(--color-teal-800);
   --color-brand-soft: var(--color-teal-50);
+  --color-volt: var(--color-mint-400);
   --color-positive: var(--color-emerald-600);
   --color-positive-soft: var(--color-emerald-50);
   --color-warning: var(--color-orange-600);
@@ -28,8 +55,16 @@
     background-color: var(--surface-canvas);
     color: var(--text-primary);
     font-family: var(--font-sans);
+    letter-spacing: -0.012em;
+    font-variant-numeric: tabular-nums;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1,
+  h2 {
+    font-family: var(--font-display);
+    letter-spacing: -0.03em;
   }
 
   *,
@@ -39,13 +74,230 @@
   }
 }
 
-/* Subtle architectural dot/grid background for the Phase 01 map placeholder */
-.map-placeholder-grid {
-  background-color: #eef4f7;
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.03em;
+}
+
+/* =========================================================================
+ * MINDSTONE V27 — Adaptive Glass Material System (5 distinct optical roles)
+ * ========================================================================= */
+
+/* Role 1: Ambient Botanical-Atlas Atmospheric Canvas */
+.glass-canvas {
+  background-color: var(--surface-canvas);
   background-image:
-    linear-gradient(to right, rgba(148, 163, 184, 0.16) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(148, 163, 184, 0.16) 1px, transparent 1px);
-  background-size: 32px 32px;
+    radial-gradient(ellipse 68% 48% at 14% 0%, rgba(156, 235, 198, 0.22), transparent 62%),
+    radial-gradient(ellipse 56% 44% at 92% 8%, rgba(13, 136, 116, 0.11), transparent 58%),
+    radial-gradient(ellipse 60% 45% at 75% 96%, rgba(235, 168, 128, 0.10), transparent 60%),
+    linear-gradient(145deg, #ecf1e6 0%, #f5f6f0 52%, #e9efe8 100%);
+}
+
+/* Role 2: Architectural Navigation Rail (Basalt Pine with subtle specular seam) */
+.glass-rail {
+  background-color: var(--glass-rail-bg);
+  box-shadow: var(--glass-rail-edge);
+}
+
+@media (min-width: 1024px) {
+  .glass-rail-desktop {
+    background-color: var(--glass-rail-bg);
+    box-shadow: var(--glass-rail-edge);
+  }
+}
+
+/* Role 3: Frosted Top Header Bar */
+.glass-header {
+  background-color: var(--surface-header);
+  backdrop-filter: blur(12px) saturate(130%);
+  -webkit-backdrop-filter: blur(12px) saturate(130%);
+  box-shadow: inset 0 -1px 0 rgba(204, 217, 211, 0.72), 0 1px 10px -4px rgba(11, 41, 44, 0.08);
+}
+
+/* Role 4: Analytical Paper-Glass Surface (high-legibility dashboard content) */
+.glass-surface {
+  background-color: var(--glass-surface-bg);
+  border-color: var(--glass-surface-border);
+  backdrop-filter: blur(var(--glass-surface-blur)) saturate(120%);
+  -webkit-backdrop-filter: blur(var(--glass-surface-blur)) saturate(120%);
+  box-shadow: var(--glass-surface-edge), var(--shadow-card);
+}
+
+.glass-hero {
+  background: linear-gradient(135deg, var(--glass-hero-tint) 0%, rgba(255, 254, 249, 0.94) 82%);
+  border-color: var(--glass-hero-border);
+  backdrop-filter: blur(12px) saturate(130%);
+  -webkit-backdrop-filter: blur(12px) saturate(130%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), var(--shadow-card);
+}
+
+/* Role 5: Floating Cartographic Controls over live vector tiles */
+.glass-float {
+  background-color: var(--glass-float-light-bg);
+  border-color: var(--glass-float-light-border);
+  backdrop-filter: blur(var(--glass-float-blur)) saturate(145%);
+  -webkit-backdrop-filter: blur(var(--glass-float-blur)) saturate(145%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), var(--shadow-float);
+}
+
+.glass-float-dark {
+  background-color: var(--glass-float-dark-bg);
+  border-color: var(--glass-float-dark-border);
+  backdrop-filter: blur(var(--glass-float-blur)) saturate(150%);
+  -webkit-backdrop-filter: blur(var(--glass-float-blur)) saturate(150%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 8px 24px -8px rgba(3, 10, 20, 0.55);
+}
+
+/* Role 6: Elevated Decision / Voice Overlay */
+.glass-decision {
+  background-color: var(--glass-decision-bg);
+  backdrop-filter: blur(var(--glass-decision-blur)) saturate(140%);
+  -webkit-backdrop-filter: blur(var(--glass-decision-blur)) saturate(140%);
+  box-shadow: var(--glass-decision-edge), var(--shadow-elevated);
+}
+
+/* Graceful opaque fallback when backdrop-filter is unavailable */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass-header,
+  .glass-surface,
+  .glass-float,
+  .glass-decision {
+    background-color: #fffef9;
+  }
+  .glass-float-dark {
+    background-color: #0e1e2e;
+  }
+}
+
+/* Thin unobtrusive scrollbar for Floating Freight Explorer */
+.freight-thin-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+.freight-thin-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+.freight-thin-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.freight-thin-scroll::-webkit-scrollbar-thumb {
+  background-color: #cbd5e1;
+  border-radius: 9999px;
+}
+.freight-thin-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: #94a3b8;
+}
+
+/* =========================================================================
+ * True Floating Glassmorphic Capsule Navbar (independent fixed overlay)
+ * ========================================================================= */
+.fleet-top-aura {
+  background-image:
+    radial-gradient(ellipse 46% 180px at 50% 0%, rgba(13, 148, 136, 0.22), transparent 72%),
+    radial-gradient(ellipse 30% 150px at 18% 0%, rgba(156, 235, 198, 0.34), transparent 70%),
+    radial-gradient(ellipse 28% 150px at 84% 0%, rgba(15, 118, 110, 0.24), transparent 70%);
+  background-repeat: no-repeat;
+  background-size: 100% 220px;
+}
+
+.fleet-floating-nav {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1000;
+
+  display: flex;
+  align-items: center;
+  gap: 6px;
+
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  padding: 6px 8px;
+  min-height: 54px;
+
+  background: rgba(255, 255, 255, 0.44);
+  backdrop-filter: blur(24px) saturate(165%);
+  -webkit-backdrop-filter: blur(24px) saturate(165%);
+
+  border: 1px solid rgba(255, 255, 255, 0.68);
+  border-radius: 9999px;
+
+  box-shadow:
+    0 8px 32px rgba(15, 23, 42, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.52);
+}
+
+.fleet-nav-item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  background: transparent;
+  color: #1e293b;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color 180ms ease, color 180ms ease, box-shadow 180ms ease;
+}
+
+.fleet-nav-item:hover {
+  background: rgba(255, 255, 255, 0.46);
+  color: #0f172a;
+}
+
+.fleet-nav-item-active,
+.fleet-nav-item-active:hover {
+  background: linear-gradient(110deg, #0d9488, #0f766e);
+  color: #ffffff;
+  border-radius: 9999px;
+  font-weight: 600;
+  box-shadow: 0 3px 10px rgba(15, 118, 110, 0.24);
+}
+
+.fleet-float-chip {
+  background: rgba(255, 255, 255, 0.52);
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.68);
+  box-shadow:
+    0 6px 20px -6px rgba(15, 23, 42, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .fleet-floating-nav,
+  .fleet-float-chip {
+    background: rgba(255, 255, 255, 0.94);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fleet-nav-item {
+    transition: none;
+  }
+}
+
+/* Subtle architectural grid background for fallback placeholder */
+.map-placeholder-grid {
+  background-color: #e6ede2;
+  background-image:
+    linear-gradient(to right, rgba(16, 45, 50, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(16, 45, 50, 0.08) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+/* =========================================================================
+ * Motion Intelligence — purposeful transitions strictly honoring reduced motion
+ * ========================================================================= */
+@keyframes v27-settle {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 /* AI Advisor voice waveform animations — strictly disabled for reduced motion */
@@ -99,6 +351,23 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .v27-enter {
+    animation: v27-settle var(--duration-base) var(--ease-atlas) both;
+  }
+
+  .v27-interactive-card {
+    transition:
+      transform var(--duration-fast) var(--ease-atlas),
+      box-shadow var(--duration-fast) var(--ease-atlas),
+      border-color var(--duration-fast) var(--ease-atlas);
+  }
+
+  .v27-interactive-card:hover {
+    transform: translateY(-1px);
+    box-shadow: var(--glass-surface-edge), var(--shadow-card-hover);
+    border-color: var(--border-strong);
+  }
+
   .ai-bar-idle {
     animation: ai-wave-breathe 3.6s ease-in-out infinite;
     transform-origin: center;

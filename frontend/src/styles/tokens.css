@@ -1,73 +1,99 @@
 /**
- * Reusable design tokens for the Fleet AI enterprise logistics platform.
- * Official Palette: Midnight Navy #071827 · Intelligent Teal #0D9488 · Electric Mint #2DD4BF
+ * Fleet AI Design System Tokens — MINDSTONE V27 Adaptive Glass Material System
+ * Evolved from V24 Atlas Command Desk:
+ * Palette: Basalt Pine #0B292C · Intelligent Pine Teal #006452 / #0D8874 · Seafoam Volt #9CEBC6
+ *          Warm Atlas Paper #FFFEF9 / #EEF1E9 · Signal Coral #F66532
  */
 :root {
-  /* Color palette — Midnight Navy, Cloud White, Slate */
-  --color-navy-950: #071827;
-  --color-navy-900: #071827;
-  --color-navy-800: #112438;
-  --color-slate-700: #334155;
-  --color-slate-600: #475569;
-  --color-slate-500: #64748b;
-  --color-slate-400: #94a3b8;
-  --color-slate-300: #cbd5e1;
-  --color-slate-200: #e2e8f0;
-  --color-slate-100: #f1f5f9;
-  --color-slate-50: #f8fafc;
-  --color-white: #ffffff;
+  /* Color palette — Basalt Pine, Atlas Ink, Cool Moss */
+  --color-navy-950: #0b292c;
+  --color-navy-900: #102d32;
+  --color-navy-800: #163d3b;
+  --color-slate-700: #2a4545;
+  --color-slate-600: #3d524c;
+  --color-slate-500: #4c625d;
+  --color-slate-400: #637973;
+  --color-slate-300: #bfcfc7;
+  --color-slate-200: #d5e0db;
+  --color-slate-100: #edf1e9;
+  --color-slate-50: #f6f8f4;
+  --color-white: #fffef9;
 
-  /* Brand & primary Intelligent Teal / Electric Mint accents */
-  --color-teal-800: #0a6d65;
-  --color-teal-700: #0d9488;
-  --color-teal-600: #0d9488;
-  --color-teal-500: #14b8a6;
-  --color-mint-400: #2dd4bf;
-  --color-teal-100: #ccfbf1;
-  --color-teal-50: #f0fdfa;
+  /* Brand pine/teal & Seafoam Volt accents */
+  --color-teal-800: #004e40;
+  --color-teal-700: #006452;
+  --color-teal-600: #0d8874;
+  --color-teal-500: #149376;
+  --color-mint-400: #9cebc6;
+  --color-teal-100: #d4f0e2;
+  --color-teal-50: #e3f2ea;
 
-  /* Positive financial outcome accent (Success #059669) */
-  --color-emerald-700: #047857;
-  --color-emerald-600: #059669;
-  --color-emerald-200: #a7f3d0;
-  --color-emerald-50: #ecfdf5;
+  /* Positive financial outcome accent (pine emerald) */
+  --color-emerald-700: #065142;
+  --color-emerald-600: #0d8874;
+  --color-emerald-200: #94cdb9;
+  --color-emerald-50: #e0f3e8;
 
-  /* Operational warning & Demo Mode accent (Warning #D97706) */
-  --color-orange-700: #b45309;
-  --color-orange-600: #d97706;
-  --color-orange-200: #fde68a;
-  --color-orange-100: #fef3c7;
-  --color-orange-50: #fffbeb;
+  /* Signal Coral / operational warning & deadline accent */
+  --color-orange-700: #a83112;
+  --color-orange-600: #f66532;
+  --color-orange-200: #eba880;
+  --color-orange-100: #fff0e5;
+  --color-orange-50: #fff8f1;
 
-  --color-amber-800: #92400e;
-  --color-amber-200: #fde68a;
-  --color-amber-100: #fef3c7;
+  --color-amber-800: #7d480a;
+  --color-amber-200: #efd39d;
+  --color-amber-100: #fff5e0;
 
-  /* Semantic error token (#DC2626) */
-  --color-error-600: #dc2626;
+  /* Semantic error token */
+  --color-error-600: #b4231d;
 
-  /* Semantic surface tokens */
-  --surface-canvas: #f8fafc;
-  --surface-card: var(--color-white);
-  --surface-subtle: #f8fafc;
-  --surface-muted: #f1f5f9;
-  --surface-sidebar: var(--color-white);
-  --surface-header: var(--color-white);
+  /* V24/V27 rail & paper surfaces */
+  --rail-bg: #0b292c;
+  --rail-active-bg: #9cebc6;
+  --rail-active-ink: #0a2428;
+  --rail-muted: #b9d4c7;
+  --surface-canvas: #f4f6f8;
+  --surface-card: #fffef9;
+  --surface-subtle: #f4f7f1;
+  --surface-muted: #e8eee3;
+  --surface-sidebar: #ffffff;
+  --surface-header: #ffffff;
 
-  /* Semantic border tokens */
-  --border-subtle: #e2e8f0;
-  --border-default: #e2e8f0;
-  --border-strong: #cbd5e1;
+  /* Semantic border tokens (crisp hairline seams) */
+  --border-subtle: #dce5df;
+  --border-default: #ccd9d3;
+  --border-strong: #b0c4bb;
 
-  /* Semantic text tokens */
+  /* V27 Adaptive Glass material roles — calibrated optical opacity & edge highlights */
+  --glass-surface-bg: rgba(255, 254, 249, 0.88);
+  --glass-surface-border: rgba(188, 206, 198, 0.72);
+  --glass-surface-edge: inset 0 1px 0 rgba(255, 255, 255, 0.86);
+  --glass-surface-blur: 10px;
+
+  --glass-float-light-bg: rgba(255, 254, 250, 0.86);
+  --glass-float-light-border: rgba(176, 196, 187, 0.76);
+  --glass-float-dark-bg: rgba(11, 27, 42, 0.82);
+  --glass-float-dark-border: rgba(148, 179, 196, 0.24);
+  --glass-float-blur: 14px;
+
+  --glass-decision-bg: rgba(255, 254, 250, 0.94);
+  --glass-decision-edge: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 0 0 1px rgba(0, 100, 82, 0.08);
+  --glass-decision-blur: 18px;
+
+  --glass-rail-bg: rgba(11, 41, 44, 0.96);
+  --glass-rail-edge: inset -1px 0 0 rgba(156, 235, 198, 0.14);
+
+  /* Semantic text tokens (WCAG 2.2 AA calibrated against #FFFEF9 & #EEF2EA) */
   --text-primary: var(--color-navy-900);
   --text-secondary: var(--color-slate-700);
   --text-muted: var(--color-slate-500);
   --text-subtle: var(--color-slate-400);
   --text-brand: var(--color-teal-700);
 
-  /* Typography */
+  /* Typography — bundled offline V24 Inter + Display faces */
   --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Display', 'Inter', system-ui, sans-serif;
   --text-xs: 0.75rem;
   --text-sm: 0.875rem;
   --text-base: 0.9375rem;
@@ -87,16 +113,37 @@
   /* Layout dimensions */
   --sidebar-width-expanded: 14.5rem;
   --sidebar-width-collapsed: 4.5rem;
-  --header-height: 3.75rem;
+  --header-height: 3.9rem;
 
   /* Border radius */
   --radius-sm: 0.375rem;
-  --radius-md: 0.5rem;
-  --radius-lg: 0.75rem;
-  --radius-xl: 0.875rem;
+  --radius-md: 0.58rem;
+  --radius-lg: 0.82rem;
+  --radius-xl: 1.02rem;
   --radius-full: 9999px;
 
-  /* Restrained shadows */
-  --shadow-card: 0 1px 2px 0 rgba(7, 24, 39, 0.04);
-  --shadow-elevated: 0 6px 18px -4px rgba(7, 24, 39, 0.08), 0 2px 4px -1px rgba(7, 24, 39, 0.04);
+  /* Precision layered lift shadows */
+  --shadow-card: 0 1px 2px rgba(16, 45, 50, 0.05), 0 4px 12px -4px rgba(16, 45, 50, 0.06);
+  --shadow-card-hover: 0 4px 16px -6px rgba(11, 41, 44, 0.14), 0 1px 3px rgba(11, 41, 44, 0.06);
+  --shadow-float: 0 6px 20px -6px rgba(11, 41, 44, 0.18), 0 1px 3px rgba(11, 41, 44, 0.08);
+  --shadow-elevated: 0 14px 34px -10px rgba(11, 41, 44, 0.22), 0 3px 8px rgba(11, 41, 44, 0.08);
+
+  /* Motion easing curves */
+  --ease-atlas: cubic-bezier(0.22, 1, 0.36, 1);
+  --duration-fast: 150ms;
+  --duration-base: 240ms;
+}
+
+@supports (color: oklch(0.5 0.1 180)) {
+  :root {
+    --glass-hero-tint: oklch(0.955 0.032 162 / 0.86);
+    --glass-hero-border: oklch(0.76 0.075 162 / 0.55);
+  }
+}
+
+@supports not (color: oklch(0.5 0.1 180)) {
+  :root {
+    --glass-hero-tint: rgba(227, 242, 234, 0.88);
+    --glass-hero-border: rgba(148, 205, 185, 0.65);
+  }
 }

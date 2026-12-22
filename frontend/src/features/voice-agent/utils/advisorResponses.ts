@@ -307,8 +307,20 @@ export function generateGroundedAdvisorReply(
     };
   }
 
-  // Contribution / margin / profit
-  if (matchesAny(query, ['contribution', 'margin', 'profit', 'revenue', 'earn', 'net'])) {
+  // Contribution / margin / profit / highest-contribution strategy
+  if (
+    matchesAny(query, [
+      'highest contribution',
+      'best contribution',
+      'which strategy',
+      'contribution',
+      'margin',
+      'profit',
+      'revenue',
+      'earn',
+      'net',
+    ])
+  ) {
     const marginText =
       ctx.contributionMarginPercent !== null
         ? `${ctx.contributionMarginPercent.toFixed(2)}%`
@@ -317,7 +329,7 @@ export function generateGroundedAdvisorReply(
       intent: 'contribution',
       replyLanguage: 'en-IN',
       groundingSummary: `${modeTag} · ${ctx.recommendedStrategyId} margin`,
-      text: `Estimated outbound trip contribution for ${ctx.recommendedStrategyId} is ${formatInr(ctx.estimatedContributionInr)} on ${formatInr(ctx.freightRevenueInr)} freight revenue (${marginText} contribution margin). This is modeled contribution, not final accounting profit.${staleSuffix(ctx)}`,
+      text: `${ctx.recommendedStrategyId} (${ctx.selectedVehicleId ?? 'assigned vehicle'}) produces the highest feasible modeled contribution at ${formatInr(ctx.estimatedContributionInr)} on ${formatInr(ctx.freightRevenueInr)} freight revenue (${marginText} contribution margin). This is modeled contribution, not final accounting profit.${staleSuffix(ctx)}`,
     };
   }
 

@@ -71,10 +71,15 @@ export const FR001_STRATEGY_FIXTURES: readonly RouteFixtureCandidate[] = [
 export const MULTI_LANE_ALLOCATION_FIXTURE = {
   routeARequiredKg: 10_000,
   routeBRequiredKg: 10_000,
+  routeARevenueInr: 20_000,
+  routeBRevenueInr: 25_000,
   leasedCostRouteAInr: 8_000,
   leasedCostRouteBInr: 10_000,
   spotQuoteRouteAInr: 12_000,
   spotQuoteRouteBInr: 18_000,
+  leasedTruckCapacityKg: 10_000,
+  spotTruckCapacityKg: 10_000,
+  availableLeasedTrucks: 1,
   disclaimer:
     'Synthetic demonstration only — not verified industry savings or production solver output.',
 } as const;

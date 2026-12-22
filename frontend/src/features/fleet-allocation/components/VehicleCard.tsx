@@ -71,7 +71,11 @@ export function VehicleCard({
             </span>
             <Badge
               variant={vehicle.ownershipType === 'leased' ? 'brand' : 'neutral'}
-              className="px-1.5 py-0 text-[10px]"
+              className={cn(
+                'px-1.5 py-0 text-[10px]',
+                vehicle.ownershipType === 'spot' &&
+                  'border-[#bfdbfe] bg-[#eff6ff] text-[#1d4ed8]',
+              )}
             >
               {vehicle.ownershipType === 'leased' ? 'Leased' : 'Spot'}
             </Badge>

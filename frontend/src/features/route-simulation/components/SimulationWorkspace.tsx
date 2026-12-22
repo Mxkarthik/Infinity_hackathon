@@ -14,7 +14,7 @@ import {
   MapView,
   type MapLayerVisibility,
 } from '@/components/map';
-import { Badge, Button, Card, EmptyState } from '@/components/ui';
+import { Badge, Button, Card, EmptyState, WorkflowPipelineBanner } from '@/components/ui';
 import {
   ContributionSummary,
   CostBreakdownChart,
@@ -28,6 +28,7 @@ import {
 import { AlternativeStrategyCard } from './AlternativeStrategyCard';
 import { ConstraintValidationPanel } from './ConstraintValidationPanel';
 import { DecisionExplanationPanel } from './DecisionExplanationPanel';
+import { DecisionThresholdPanel } from './DecisionThresholdPanel';
 import { FleetAllocationIntelligenceCard } from './FleetAllocationIntelligenceCard';
 import { RecommendedStrategyCard } from './RecommendedStrategyCard';
 import { ReturnJourneySection } from './ReturnJourneyPlaceholderModal';
@@ -112,6 +113,8 @@ export function SimulationWorkspace() {
 
   return (
     <div className="flex flex-col gap-3.5">
+      <WorkflowPipelineBanner activeStep="simulate" />
+
       {/* Header */}
       <SimulationHeader
         request={currentRequest}
@@ -283,6 +286,12 @@ export function SimulationWorkspace() {
           </div>
         </div>
       </div>
+
+      {/* V24-inspired exact algebraic switching-threshold analysis */}
+      <DecisionThresholdPanel
+        request={currentRequest}
+        response={currentResponse}
+      />
 
       {/* What-if controls */}
       {whatIfDraft ? (

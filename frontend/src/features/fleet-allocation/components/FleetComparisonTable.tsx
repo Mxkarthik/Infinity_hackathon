@@ -50,8 +50,16 @@ export function FleetComparisonTable({
                     {vehicle.id}
                   </button>
                 </td>
-                <td className="px-2.5 py-2 capitalize text-[var(--text-secondary)]">
-                  {vehicle.ownershipType}
+                <td className="px-2.5 py-2">
+                  {vehicle.ownershipType === 'spot' ? (
+                    <span className="inline-flex rounded-full border border-[#bfdbfe] bg-[#eff6ff] px-1.5 py-0 text-[10px] font-semibold text-[#1d4ed8]">
+                      Spot
+                    </span>
+                  ) : (
+                    <span className="inline-flex rounded-full border border-[var(--color-teal-100)] bg-[var(--color-teal-50)] px-1.5 py-0 text-[10px] font-semibold text-[#006452]">
+                      Leased
+                    </span>
+                  )}
                 </td>
                 <td className="px-2.5 py-2 font-medium text-[var(--text-primary)]">
                   {formatWeightTonnes(vehicle.payloadCapacityKg)}
@@ -122,8 +130,7 @@ export function FleetComparisonTable({
         </tbody>
       </table>
       <p className="border-t border-[var(--border-subtle)] bg-[var(--surface-subtle)] px-3 py-1.5 text-[10px] text-[var(--text-muted)]">
-        Vehicles are compared as candidates only. Final recommendation requires full route
-        and cost optimization in Phase 04.
+        Vehicles are compared as candidates only. Final recommendation requires running route and contribution evaluation.
       </p>
     </div>
   );

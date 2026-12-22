@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   DEFAULT_OVERVIEW_CENTER,
@@ -6,8 +6,9 @@ import {
   MapView,
   REGION_DEFINITIONS,
 } from '@/components/map';
+import { WorkflowPipelineBanner } from '@/components/ui';
 import {
-  FreightDemandPanel,
+  FloatingFreightExplorer,
   FreightKpiStrip,
   RegionalDemandSummary,
   useFreightData,
@@ -16,10 +17,13 @@ import { formatPickupWindow } from '@/utils';
 import type { FreightOpportunity } from '@/types';
 
 /**
- * Dedicated Freight Demand exploration page with filters expanded by default.
+ * Dedicated Freight Demand exploration page with full-width map-first workspace
+ * and Floating Freight Explorer (filters expanded by default).
  */
 export function FreightDemand() {
   const navigate = useNavigate();
+  const [explorerWidthPx, setExplorerWidthPx] = useState(0);
+
   const {
     opportunities,
     filteredOpportunities,
@@ -42,6 +46,8 @@ export function FreightDemand() {
     demandGeoJson,
     selectedDestinationGeoJson,
     focusTarget,
+    isExplorerOpen,
+    setExplorerOpen,
     loadFreightOpportunities,
     selectFreight,
     setSelectedRegion,
@@ -60,8 +66,12 @@ export function FreightDemand() {
     [saveShipmentForPlanning, navigate],
   );
 
+  const rightInsetPx = isExplorerOpen && explorerWidthPx > 0 ? explorerWidthPx + 28 : 16;
+
   return (
     <div className="flex flex-col gap-3.5">
+      <WorkflowPipelineBanner activeStep="demand" />
+
       <FreightKpiStrip
         summary={kpiSummary}
         filteredSummary={filteredKpiSummary}
@@ -75,10 +85,17 @@ export function FreightDemand() {
         onSelectRegion={setSelectedRegion}
       />
 
-      <div className="grid grid-cols-1 gap-3.5 xl:h-[600px] xl:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="relative h-[700px] w-full">
         <MapView
           initialCenter={DEFAULT_OVERVIEW_CENTER}
           initialZoom={DEFAULT_OVERVIEW_ZOOM}
+          cameraPadding={
+            isExplorerOpen && explorerWidthPx > 0
+              ? { top: 44, right: rightInsetPx, bottom: 96, left: 48 }
+              : { top: 44, right: 24, bottom: 96, left: 48 }
+          }
+          rightOverlayOffsetPx={rightInsetPx}
+          rightDockOffsetPx={rightInsetPx}
           freightGeoJson={freightGeoJson}
           demandGeoJson={demandGeoJson}
           selectedDestinationGeoJson={selectedDestinationGeoJson}
@@ -116,12 +133,12 @@ export function FreightDemand() {
           onRegionChange={setSelectedRegion}
           onToggleLayer={toggleLayerVisibility}
           onResetViewport={requestResetViewport}
-          className="h-[460px] xl:h-full"
+          className="h-full min-h-0"
         />
 
-        <FreightDemandPanel
+        <FloatingFreightExplorer
+          allOpportunities={opportunities}
           opportunities={filteredOpportunities}
-          totalCount={opportunities.length}
           selectedFreight={selectedFreight}
           selectedShipmentForPlanningId={selectedShipmentForPlanning?.id ?? null}
           filters={filters}
@@ -131,13 +148,15 @@ export function FreightDemand() {
           error={error}
           dataMode={dataMode}
           dataSourceLabel={dataSourceLabel}
+          isOpen={isExplorerOpen}
+          defaultFiltersOpen
+          onSetOpen={setExplorerOpen}
           onSelectFreight={(id) => selectFreight(id, true)}
           onUpdateFilters={updateFilters}
           onResetFilters={resetFilters}
           onRetryLoad={() => void loadFreightOpportunities()}
           onPlanShipment={handlePlanShipment}
-          defaultFiltersOpen
-          className="max-h-[640px] xl:h-full xl:max-h-none"
+          onMeasuredWidthChange={setExplorerWidthPx}
         />
       </div>
     </div>

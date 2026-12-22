@@ -755,3 +755,426 @@ export function evaluateFleetAllocationDemo(): FleetAllocationDemoResult {
     disclaimer: f.disclaimer,
   };
 }
+
+/* -------------------------------------------------------------------------- */
+/* Hybrid Contribution Evaluator — Two-Lane Controlled Synthetic Fixture      */
+/* -------------------------------------------------------------------------- */
+
+export interface TwoLaneAllocationInputs {
+  leasedCostRouteAInr?: number;
+  leasedCostRouteBInr?: number;
+  spotQuoteRouteAInr?: number;
+  spotQuoteRouteBInr?: number;
+  routeARevenueInr?: number;
+  routeBRevenueInr?: number;
+}
+
+export interface TwoLaneShipmentAssignment {
+  shipmentId: string;
+  laneLabel: string;
+  cargoKg: number;
+  assignedVehicleLabel: string;
+  vehicleClassification: 'leased' | 'spot';
+  freightRevenueInr: number;
+  modeledExpenditureInr: number;
+  modeledContributionInr: number;
+  constraintStatus: 'satisfied' | 'violated';
+  reasoning: string;
+}
+
+export interface TwoLaneStrategyEvaluation {
+  strategyId: string;
+  label: string;
+  category: 'leased_only' | 'spot_only' | 'hybrid';
+  feasible: boolean;
+  infeasibilityReason: string | null;
+  leasedTrucksAllocated: number;
+  spotTrucksAllocated: number;
+  cargoServedKg: number;
+  unassignedCargoKg: number;
+  fleetUtilizationPercent: number | null;
+  totalRevenueInr: number;
+  totalExpenditureInr: number | null;
+  totalContributionInr: number | null;
+  contributionMarginPercent: number | null;
+  isRecommended: boolean;
+  laneAssignments: TwoLaneShipmentAssignment[];
+}
+
+export interface TwoLaneHybridAllocationResult {
+  scope: 'two_lane_controlled_fixture';
+  inputs: {
+    routeARevenueInr: number;
+    routeBRevenueInr: number;
+    leasedCostRouteAInr: number;
+    leasedCostRouteBInr: number;
+    spotQuoteRouteAInr: number;
+    spotQuoteRouteBInr: number;
+    totalDemandKg: number;
+  };
+  strategies: TwoLaneStrategyEvaluation[];
+  recommendedStrategy: TwoLaneStrategyEvaluation;
+  baselineStrategy: TwoLaneStrategyEvaluation;
+  contributionGainVsAlternativeInr: number;
+  disclaimer: string;
+}
+
+/**
+ * Pure deterministic contribution-maximizing evaluator for the controlled
+ * two-lane fixture (1 leased truck, eligible spot capacity on either lane,
+ * both shipments mandatory). Never hardcodes final allocations.
+ *
+ * Arbitrary multi-shipment global optimization across user-created lanes
+ * remains a Phase 07 backend solver requirement.
+ */
+export function evaluateTwoLaneHybridAllocation(
+  overrides: TwoLaneAllocationInputs = {},
+): TwoLaneHybridAllocationResult {
+  const f = MULTI_LANE_ALLOCATION_FIXTURE;
+  const leasedCostA = overrides.leasedCostRouteAInr ?? f.leasedCostRouteAInr;
+  const leasedCostB = overrides.leasedCostRouteBInr ?? f.leasedCostRouteBInr;
+  const spotQuoteA = overrides.spotQuoteRouteAInr ?? f.spotQuoteRouteAInr;
+  const spotQuoteB = overrides.spotQuoteRouteBInr ?? f.spotQuoteRouteBInr;
+  const revA = overrides.routeARevenueInr ?? f.routeARevenueInr;
+  const revB = overrides.routeBRevenueInr ?? f.routeBRevenueInr;
+  const totalRev = round2(revA + revB);
+  const totalDemandKg = f.routeARequiredKg + f.routeBRequiredKg;
+  const leasedCapKg = f.leasedTruckCapacityKg;
+  const spotCapKg = f.spotTruckCapacityKg;
+
+  const makeLane = (
+    shipmentId: string,
+    laneLabel: string,
+    cargoKg: number,
+    classification: 'leased' | 'spot',
+    revenueInr: number,
+    expenditureInr: number,
+    reasoning: string,
+  ): TwoLaneShipmentAssignment => ({
+    shipmentId,
+    laneLabel,
+    cargoKg,
+    assignedVehicleLabel:
+      classification === 'leased' ? 'Leased Truck (1 avail.)' : `Spot (${shipmentId})`,
+    vehicleClassification: classification,
+    freightRevenueInr: round2(revenueInr),
+    modeledExpenditureInr: round2(expenditureInr),
+    modeledContributionInr: calculateContributionInr(revenueInr, expenditureInr),
+    constraintStatus: 'satisfied',
+    reasoning,
+  });
+
+  const makeFeasible = (
+    strategyId: string,
+    label: string,
+    category: TwoLaneStrategyEvaluation['category'],
+    laneA: 'leased' | 'spot',
+    laneB: 'leased' | 'spot',
+  ): TwoLaneStrategyEvaluation => {
+    const costA = laneA === 'leased' ? leasedCostA : spotQuoteA;
+    const costB = laneB === 'leased' ? leasedCostB : spotQuoteB;
+    const totalExp = round2(costA + costB);
+    const totalContrib = calculateContributionInr(totalRev, totalExp);
+    const leasedCount = (laneA === 'leased' ? 1 : 0) + (laneB === 'leased' ? 1 : 0);
+    const spotCount = (laneA === 'spot' ? 1 : 0) + (laneB === 'spot' ? 1 : 0);
+    const capacityKg = leasedCount * leasedCapKg + spotCount * spotCapKg;
+    const util = calculateUtilizationPercent(totalDemandKg, capacityKg);
+
+    const savingsVsOpposite =
+      category === 'hybrid'
+        ? laneA === 'spot'
+          ? `Saves ₹${round2(spotQuoteB - leasedCostB).toLocaleString('en-IN')} by placing leased truck on Lane B instead of Lane A.`
+          : `Saves ₹${round2(spotQuoteA - leasedCostA).toLocaleString('en-IN')} by placing leased truck on Lane A instead of Lane B.`
+        : 'All-spot quote avoids consuming the single leased truck.';
+
+    return {
+      strategyId,
+      label,
+      category,
+      feasible: true,
+      infeasibilityReason: null,
+      leasedTrucksAllocated: leasedCount,
+      spotTrucksAllocated: spotCount,
+      cargoServedKg: totalDemandKg,
+      unassignedCargoKg: 0,
+      fleetUtilizationPercent: util,
+      totalRevenueInr: totalRev,
+      totalExpenditureInr: totalExp,
+      totalContributionInr: totalContrib,
+      contributionMarginPercent: calculateContributionMarginPercent(
+        totalContrib,
+        totalRev,
+      ),
+      isRecommended: false,
+      laneAssignments: [
+        makeLane(
+          'LANE-A',
+          'Lane A (10 t fixture)',
+          f.routeARequiredKg,
+          laneA,
+          revA,
+          costA,
+          laneA === 'leased'
+            ? `Uses the 1 leased truck (₹${costA.toLocaleString('en-IN')} modeled cost vs ₹${spotQuoteA.toLocaleString('en-IN')} spot).`
+            : `Assigned to spot quote (₹${costA.toLocaleString('en-IN')}). ${savingsVsOpposite}`,
+        ),
+        makeLane(
+          'LANE-B',
+          'Lane B (10 t fixture)',
+          f.routeBRequiredKg,
+          laneB,
+          revB,
+          costB,
+          laneB === 'leased'
+            ? `Uses the 1 leased truck (₹${costB.toLocaleString('en-IN')} modeled cost vs ₹${spotQuoteB.toLocaleString('en-IN')} spot).`
+            : `Assigned to spot quote (₹${costB.toLocaleString('en-IN')}). ${savingsVsOpposite}`,
+        ),
+      ],
+    };
+  };
+
+  // Leased-only is strictly infeasible because only 1 leased truck exists for 2 mandatory lanes
+  const leasedOnly: TwoLaneStrategyEvaluation = {
+    strategyId: 'TWO-LANE-LEASED-ONLY',
+    label: 'Leased-only fleet',
+    category: 'leased_only',
+    feasible: false,
+    infeasibilityReason:
+      'Only 1 leased truck (10 t) is available, so both mandatory 10 t shipments cannot be served simultaneously.',
+    leasedTrucksAllocated: 1,
+    spotTrucksAllocated: 0,
+    cargoServedKg: f.routeARequiredKg,
+    unassignedCargoKg: f.routeBRequiredKg,
+    fleetUtilizationPercent: null,
+    totalRevenueInr: totalRev,
+    totalExpenditureInr: null,
+    totalContributionInr: null,
+    contributionMarginPercent: null,
+    isRecommended: false,
+    laneAssignments: [],
+  };
+
+  const spotOnly = makeFeasible(
+    'TWO-LANE-SPOT-ONLY',
+    'Spot-only fleet (Spot → A, Spot → B)',
+    'spot_only',
+    'spot',
+    'spot',
+  );
+  const hybridSpotALeasedB = makeFeasible(
+    'TWO-LANE-HYBRID-SL',
+    'Hybrid: Spot → A, Leased → B',
+    'hybrid',
+    'spot',
+    'leased',
+  );
+  const hybridLeasedASpotB = makeFeasible(
+    'TWO-LANE-HYBRID-LS',
+    'Hybrid: Leased → A, Spot → B',
+    'hybrid',
+    'leased',
+    'spot',
+  );
+
+  const rawStrategies = [
+    leasedOnly,
+    spotOnly,
+    hybridSpotALeasedB,
+    hybridLeasedASpotB,
+  ];
+
+  // Maximize modeled contribution (tie-break: lowest expenditure, then strategyId)
+  const feasibleSorted = rawStrategies
+    .filter((s) => s.feasible && s.totalContributionInr !== null)
+    .sort((a, b) => {
+      const ca = a.totalContributionInr ?? -Infinity;
+      const cb = b.totalContributionInr ?? -Infinity;
+      if (cb !== ca) return cb - ca;
+      const ea = a.totalExpenditureInr ?? Infinity;
+      const eb = b.totalExpenditureInr ?? Infinity;
+      if (ea !== eb) return ea - eb;
+      return a.strategyId.localeCompare(b.strategyId);
+    });
+
+  const bestId = feasibleSorted[0]?.strategyId;
+  const strategies = rawStrategies.map((s) => ({
+    ...s,
+    isRecommended: s.strategyId === bestId,
+  }));
+
+  const recommended = strategies.find((s) => s.isRecommended) as TwoLaneStrategyEvaluation;
+  const baseline = strategies.find(
+    (s) => s.strategyId === 'TWO-LANE-HYBRID-LS',
+  ) as TwoLaneStrategyEvaluation;
+  const altBestHybrid = strategies
+    .filter((s) => s.category === 'hybrid' && s.strategyId !== recommended.strategyId)
+    .sort(
+      (a, b) => (b.totalContributionInr ?? -Infinity) - (a.totalContributionInr ?? -Infinity),
+    )[0];
+
+  const contributionGainVsAlternativeInr =
+    recommended.totalContributionInr !== null &&
+    altBestHybrid?.totalContributionInr !== null &&
+    altBestHybrid !== undefined
+      ? round2(recommended.totalContributionInr - altBestHybrid.totalContributionInr)
+      : 0;
+
+  return {
+    scope: 'two_lane_controlled_fixture',
+    inputs: {
+      routeARevenueInr: revA,
+      routeBRevenueInr: revB,
+      leasedCostRouteAInr: leasedCostA,
+      leasedCostRouteBInr: leasedCostB,
+      spotQuoteRouteAInr: spotQuoteA,
+      spotQuoteRouteBInr: spotQuoteB,
+      totalDemandKg,
+    },
+    strategies,
+    recommendedStrategy: recommended,
+    baselineStrategy: baseline,
+    contributionGainVsAlternativeInr,
+    disclaimer: f.disclaimer,
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Single-shipment Leased-Only vs Spot-Only vs Hybrid Comparison              */
+/* -------------------------------------------------------------------------- */
+
+export interface SingleShipmentModeComparisonRow {
+  mode: 'leased_only' | 'spot_only' | 'automatic';
+  label: string;
+  status: 'feasible' | 'infeasible' | 'insufficient_data';
+  reason: string | null;
+  strategyLabel: string | null;
+  vehicleId: string | null;
+  ownershipType: 'leased' | 'spot' | null;
+  freightRevenueInr: number;
+  modeledExpenditureInr: number | null;
+  estimatedContributionInr: number | null;
+  contributionMarginPercent: number | null;
+  cargoServedKg: number | null;
+  utilizationPercent: number | null;
+  isRecommended: boolean;
+}
+
+/**
+ * Evaluates the current single-shipment PlanningRequest under all three
+ * existing API selection modes (`leased_only`, `spot_only`, `automatic`)
+ * using the actual deterministic evaluator. Never returns ₹0 for infeasible
+ * or unevaluated strategies, and never assumes hybrid beats leased/spot.
+ */
+export function evaluateSingleShipmentModeComparison(
+  request: PlanningRequest,
+): {
+  supported: boolean;
+  message: string | null;
+  rows: SingleShipmentModeComparisonRow[];
+} {
+  const modes: ReadonlyArray<{ mode: 'leased_only' | 'spot_only' | 'automatic'; label: string }> = [
+    { mode: 'leased_only', label: 'Leased-only strategy' },
+    { mode: 'spot_only', label: 'Spot-only strategy' },
+    { mode: 'automatic', label: 'Intelligent Hybrid (auto)' },
+  ];
+
+  const rawRows: SingleShipmentModeComparisonRow[] = modes.map(({ mode, label }) => {
+    const modeRequest: PlanningRequest = {
+      ...request,
+      constraints: {
+        ...request.constraints,
+        hardConstraints: {
+          ...request.constraints.hardConstraints,
+          vehicleSelectionMode: mode,
+          pinnedVehicleId: null,
+        },
+      },
+    };
+    const res = evaluateSimulationMock(modeRequest);
+    if (res.status === 'insufficient_data') {
+      return {
+        mode,
+        label,
+        status: 'insufficient_data',
+        reason: res.statusMessage ?? 'Mock fixture not defined for this lane.',
+        strategyLabel: null,
+        vehicleId: null,
+        ownershipType: null,
+        freightRevenueInr: request.shipment.freightRevenueInr,
+        modeledExpenditureInr: null,
+        estimatedContributionInr: null,
+        contributionMarginPercent: null,
+        cargoServedKg: null,
+        utilizationPercent: null,
+        isRecommended: false,
+      };
+    }
+
+    if (res.status !== 'success' || !res.recommendedStrategy) {
+      return {
+        mode,
+        label,
+        status: 'infeasible',
+        reason:
+          res.rejectedCandidates[0]?.reasons[0] ??
+          res.statusMessage ??
+          'No feasible strategy under active constraints.',
+        strategyLabel: null,
+        vehicleId: null,
+        ownershipType: null,
+        freightRevenueInr: request.shipment.freightRevenueInr,
+        modeledExpenditureInr: null,
+        estimatedContributionInr: null,
+        contributionMarginPercent: null,
+        cargoServedKg: null,
+        utilizationPercent: null,
+        isRecommended: false,
+      };
+    }
+
+    const s = res.recommendedStrategy;
+    return {
+      mode,
+      label,
+      status: 'feasible',
+      reason: null,
+      strategyLabel: s.label.split(' — ')[0] ?? s.strategyId,
+      vehicleId: s.vehicleId,
+      ownershipType: s.ownershipType,
+      freightRevenueInr: s.freightRevenueInr,
+      modeledExpenditureInr: s.modeledExpenditureInr,
+      estimatedContributionInr: s.estimatedContributionInr,
+      contributionMarginPercent: s.contributionMarginPercent,
+      cargoServedKg: request.shipment.confirmedCargoKg,
+      utilizationPercent: s.capacityUtilizationPercent,
+      isRecommended: false,
+    };
+  });
+
+  const supported = rawRows.some((r) => r.status !== 'insufficient_data');
+  if (!supported) {
+    return {
+      supported: false,
+      message: rawRows[0]?.reason ?? 'Controlled evaluator only covers FR-001 (Anakapalli → Visakhapatnam).',
+      rows: rawRows,
+    };
+  }
+
+  const maxContrib = Math.max(
+    ...rawRows
+      .filter((r) => r.status === 'feasible' && r.estimatedContributionInr !== null)
+      .map((r) => r.estimatedContributionInr as number),
+    -Infinity,
+  );
+
+  // Recommend every feasible mode tied at the highest contribution (so leased/spot ties remain truthful)
+  const rows = rawRows.map((r) => ({
+    ...r,
+    isRecommended:
+      r.status === 'feasible' &&
+      r.estimatedContributionInr !== null &&
+      r.estimatedContributionInr === maxContrib,
+  }));
+
+  return { supported: true, message: null, rows };
+}

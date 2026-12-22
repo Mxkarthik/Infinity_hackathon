@@ -36,6 +36,7 @@ export function useFreightData() {
   const dataSourceLabel = useFreightStore((s) => s.dataSourceLabel);
   const focusRequestId = useFreightStore((s) => s.focusRequestId);
   const focusKind = useFreightStore((s) => s.focusKind);
+  const isExplorerOpen = useFreightStore((s) => s.isExplorerOpen);
 
   const loadFreightOpportunities = useFreightStore((s) => s.loadFreightOpportunities);
   const selectFreight = useFreightStore((s) => s.selectFreight);
@@ -45,6 +46,8 @@ export function useFreightData() {
   const resetFilters = useFreightStore((s) => s.resetFilters);
   const toggleLayerVisibility = useFreightStore((s) => s.toggleLayerVisibility);
   const saveShipmentForPlanning = useFreightStore((s) => s.saveShipmentForPlanning);
+  const setExplorerOpen = useFreightStore((s) => s.setExplorerOpen);
+  const toggleExplorerOpen = useFreightStore((s) => s.toggleExplorerOpen);
 
   // Load dataset once when idle
   useEffect(() => {
@@ -205,5 +208,8 @@ export function useFreightData() {
     resetFilters,
     toggleLayerVisibility,
     saveShipmentForPlanning,
+    isExplorerOpen,
+    setExplorerOpen,
+    toggleExplorerOpen,
   };
 }

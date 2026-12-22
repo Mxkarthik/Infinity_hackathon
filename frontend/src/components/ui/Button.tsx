@@ -37,9 +37,10 @@ export function Button({
     <button
       type={type}
       className={cn(
-        'inline-flex items-center justify-center gap-2 font-medium transition-colors',
+        'inline-flex items-center justify-center gap-2 font-medium transition-all duration-150',
+        'active:scale-[0.985]',
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-teal-700)]',
-        'disabled:cursor-not-allowed disabled:opacity-65',
+        'disabled:cursor-not-allowed disabled:opacity-65 disabled:active:scale-100',
         variantClasses[variant],
         sizeClasses[size],
         className,

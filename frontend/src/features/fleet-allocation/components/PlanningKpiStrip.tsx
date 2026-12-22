@@ -79,12 +79,16 @@ export function PlanningKpiStrip({
   return (
     <section
       aria-label="Fleet planning key indicators"
-      className="grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-5"
+      className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5"
     >
-      {items.map(({ label, value, hint, icon: Icon, tone }) => (
-        <Card key={label} className="flex items-center gap-2.5 px-3.5 py-2.5">
+      {items.map(({ label, value, hint, icon: Icon, tone }, idx) => (
+        <Card
+          key={label}
+          variant={idx === 0 ? 'hero' : 'default'}
+          className="v27-interactive-card flex min-w-0 items-center gap-2.5 overflow-hidden px-3.5 py-2.5"
+        >
           <div
-            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-md)] ${tone}`}
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-md)] ring-1 ring-inset ring-black/6 ${tone}`}
           >
             <Icon className="h-4 w-4" aria-hidden="true" />
           </div>
@@ -92,7 +96,7 @@ export function PlanningKpiStrip({
             <p className="truncate text-[10px] font-medium text-[var(--text-muted)]">
               {label}
             </p>
-            <p className="truncate text-base font-bold tracking-tight text-[var(--text-primary)]">
+            <p className="font-display truncate text-lg font-bold text-[var(--text-primary)]">
               {value}
             </p>
             <p className="truncate text-[10px] text-[var(--text-subtle)]">{hint}</p>
