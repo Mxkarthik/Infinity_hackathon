@@ -22,7 +22,6 @@ import {
 } from '@/services/api/pricing.api';
 import { PAN_INDIA_SIMULATED_FREIGHTS } from '@/services/mocks/panIndiaFreight.mock';
 import { selectFilteredFreightOpportunities } from '@/stores';
-import { WorkflowPipelineBanner } from '@/components/ui';
 import {
   FloatingFreightExplorer,
   FreightKpiStrip,
@@ -390,9 +389,6 @@ export function Dashboard() {
           onMeasuredWidthChange={setExplorerWidthPx}
         />
       </div>
-
-      {/* Transportation workflow below the map (matching reference hierarchy) */}
-      <WorkflowPipelineBanner activeStep="demand" />
 
       {/* Regional demand overview (synthetic forecast vs confirmed cargo kept separate) */}
       <RegionalDemandSummary

@@ -542,6 +542,11 @@ export function FleetPlanning() {
           shipment={shipment}
           freightGeoJson={freightGeoJson}
           deliveryAllowanceMinutes={constraints.hardConstraints.deliveryAllowanceMinutes}
+          dieselPriceInrPerLitre={operationalCosts.dieselPriceInrPerLitre}
+          mileageKmPerLitre={
+            activeVehicleAssessment?.vehicle.mileageKmPerLitre ??
+            operationalCosts.mileageOverrideKmPerLitre
+          }
           routingStatus={routingStatus}
           routingResult={routingResult}
           selectedOsrmRouteId={selectedOsrmRouteId}
