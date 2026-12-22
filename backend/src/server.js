@@ -29,6 +29,7 @@ function createApp(deps = {}) {
 
   const optimizationService = deps.optimizationService || createOptimizationService({
     routingService: deps.routingService,
+    resolveQuotation: deps.resolveQuotation,
     tollService: deps.tollService,
     financialService: deps.financialService,
     fleetAllocationService: deps.fleetAllocationService,
