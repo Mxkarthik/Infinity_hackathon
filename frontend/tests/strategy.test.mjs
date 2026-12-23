@@ -3,14 +3,26 @@ import assert from 'node:assert/strict';
 import {mkdtempSync,writeFileSync,mkdirSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {Readable} from 'node:stream';
 import {createServer} from 'vite';
 import {strategyMiddleware} from '../server/strategyProxy.ts';
 
-const vite = await createServer({server:{middlewareMode:true},appType:'custom'});
+const vite = await createServer({server:{middlewareMode:true,hmr:false},appType:'custom'});
 const {newStrategyOperation,createStrategy,getStrategy} =
   await vite.ssrLoadModule('/src/services/api/strategy.api.ts');
-after(async()=>vite.close());
+const originalNodeEnv=process.env.NODE_ENV;
+process.env.NODE_ENV='production';
+const productionVite = await createServer({configFile:false,mode:'production',
+  resolve:{alias:{'@':fileURLToPath(new URL('../src',import.meta.url))}},
+  server:{middlewareMode:true,hmr:false},appType:'custom'});
+const {localRequest:productionRequest} =
+  await productionVite.ssrLoadModule('/src/services/api/strategy.api.ts');
+const {useAuthStore:productionAuthStore} =
+  await productionVite.ssrLoadModule('/src/stores/auth.store.ts');
+if(originalNodeEnv===undefined)delete process.env.NODE_ENV;
+else process.env.NODE_ENV=originalNodeEnv;
+after(async()=>{await vite.close();await productionVite.close();});
 
 test('automatic local planning session, CSRF, fixed destination, key forwarding and upstream failure',async t=>{
   const dir=mkdtempSync(join(tmpdir(),'vq-'));
@@ -73,6 +85,38 @@ test('adapter retains retry key, gets revision and distinguishes domain failure 
   assert.equal((await getStrategy(strategyId)).revision,1);
   assert.deepEqual(keys,[op.key,op.key]);
   assert.notEqual(op.key,newStrategyOperation(request).key);
+});
+
+test('expired hosted session signs in once and retries the protected request with fresh CSRF',async t=>{
+  const originalFetch=global.fetch;
+  const originalState=productionAuthStore.getState();
+  t.after(()=>{global.fetch=originalFetch;productionAuthStore.setState(originalState);});
+  productionAuthStore.setState({
+    csrfToken:'expired-csrf-token',
+    isAuthenticated:true,
+    demoLoginEnabled:true,
+  });
+  const calls=[];
+  global.fetch=async(path,options)=>{
+    calls.push({path,options:{...options,headers:{...options.headers}}});
+    if(path==='/api/demo-auth') {
+      assert.deepEqual(JSON.parse(options.body),{action:'demo'});
+      return Response.json({session:{email:'demo@example.test',isDemo:true},
+        csrfToken:'fresh-csrf-token-with-sufficient-length-123456',demoLoginEnabled:true});
+    }
+    if(calls.filter(call=>call.path.startsWith('/api/demo-proxy')).length===1) {
+      return Response.json({code:'DEMO_SESSION_REQUIRED'},{status:401});
+    }
+    return Response.json({status:'success'});
+  };
+  const result=await productionRequest('/api/v1/optimization/routes/live',{origin:'A'},'operation-key');
+  assert.deepEqual(result,{status:'success'});
+  const proxyCalls=calls.filter(call=>call.path.startsWith('/api/demo-proxy'));
+  assert.equal(proxyCalls.length,2);
+  assert.equal(proxyCalls[0].options.headers['X-CSRF-Token'],'expired-csrf-token');
+  assert.equal(proxyCalls[1].options.headers['X-CSRF-Token'],'fresh-csrf-token-with-sufficient-length-123456');
+  assert.equal(proxyCalls[0].options.headers['Idempotency-Key'],'operation-key');
+  assert.equal(proxyCalls[1].options.headers['Idempotency-Key'],'operation-key');
 });
 
 import {voicePhase,voiceBusy,pendingDecision} from '../src/features/voice-agent/utils/strategyVoice.ts';

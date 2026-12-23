@@ -216,3 +216,38 @@ test('hosted proxy enforces the session, CSRF, route allowlist and server-only b
   assert.equal(rejectedPath.status, 404);
   assert.equal(upstream.url, `https://backend.example.test/api/v1/strategies/${strategyId}`);
 });
+
+test('hosted proxy distinguishes backend token rejection from missing backend configuration', async (t) => {
+  configureEnv(t);
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  const { payload, cookie } = await login();
+  const proxyToken = process.env.STRATEGY_PROXY_TOKEN;
+  process.env.STRATEGY_PROXY_TOKEN = ` ${proxyToken} `;
+  globalThis.fetch = async (_url, init) => {
+    assert.equal(init.headers.get('Authorization'), `Bearer ${proxyToken}`);
+    return Response.json({ code: 'DEMO_ACCESS_REQUIRED' }, { status: 401 });
+  };
+
+  const invoke = () => proxyHandler(new Request(
+    'https://demo.example.test/api/demo-proxy?path=%2Fapi%2Fv1%2Foptimization%2Froutes%2Flive',
+    {
+      method: 'POST',
+      headers: {
+        Origin: 'https://demo.example.test',
+        Cookie: cookie,
+        'X-CSRF-Token': payload.csrfToken,
+        'Content-Type': 'application/json',
+      },
+      body: '{}',
+    },
+  ));
+  const rejectedCredential = await invoke();
+  assert.equal(rejectedCredential.status, 502);
+  assert.equal((await rejectedCredential.json()).code, 'BACKEND_PROXY_AUTH_REJECTED');
+
+  globalThis.fetch = async () => Response.json({ code: 'LOCAL_DEMO_ONLY' }, { status: 403 });
+  const missingBackendConfiguration = await invoke();
+  assert.equal(missingBackendConfiguration.status, 503);
+  assert.equal((await missingBackendConfiguration.json()).code, 'BACKEND_PROXY_NOT_CONFIGURED');
+});

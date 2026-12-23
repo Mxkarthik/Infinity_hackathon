@@ -71,8 +71,8 @@ export default async function handler(request) {
   }
 
   const origin = backendOrigin();
-  const proxyToken = process.env.STRATEGY_PROXY_TOKEN;
-  if (!origin || typeof proxyToken !== 'string' || proxyToken.length < 32) {
+  const proxyToken = process.env.STRATEGY_PROXY_TOKEN?.trim();
+  if (!origin || !proxyToken || proxyToken.length < 32) {
     return jsonResponse(503, { code: 'BACKEND_PROXY_NOT_CONFIGURED' });
   }
 
@@ -112,6 +112,20 @@ export default async function handler(request) {
     const responseText = await response.text();
     if (responseText.includes(proxyToken)) {
       return jsonResponse(502, { code: 'UNSAFE_BACKEND_RESPONSE' });
+    }
+    if (!response.ok && /application\/json/i.test(response.headers.get('content-type') ?? '')) {
+      let payload;
+      try {
+        payload = JSON.parse(responseText);
+      } catch {
+        payload = null;
+      }
+      if (payload?.code === 'DEMO_ACCESS_REQUIRED') {
+        return jsonResponse(502, { code: 'BACKEND_PROXY_AUTH_REJECTED' });
+      }
+      if (payload?.code === 'LOCAL_DEMO_ONLY' || payload?.code === 'PROXY_AUTH_NOT_CONFIGURED') {
+        return jsonResponse(503, { code: 'BACKEND_PROXY_NOT_CONFIGURED' });
+      }
     }
     const responseHeaders = new Headers({
       'Cache-Control': 'no-store',

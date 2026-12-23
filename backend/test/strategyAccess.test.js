@@ -30,4 +30,13 @@ test("strategy access accepts local and hosted proxy credentials without mixing 
     proxyToken,
   }).ok, false);
   assert.equal(authorizeStrategyRequest(request("10.0.0.2", ""), { demoToken }).code, "LOCAL_DEMO_ONLY");
+
+  const paddedProxyToken = ` ${proxyToken} `;
+  assert.equal(authorizeStrategyRequest(request("10.0.0.2", `Bearer ${proxyToken}`), {
+    proxyToken: paddedProxyToken,
+  }).ok, true);
+  assert.equal(authorizeStrategyRequest(request("127.0.0.1", ""), {}).code, "PROXY_AUTH_NOT_CONFIGURED");
+  assert.equal(authorizeStrategyRequest(request("10.0.0.2", "Bearer invalid"), {
+    proxyToken,
+  }).code, "DEMO_ACCESS_REQUIRED");
 });

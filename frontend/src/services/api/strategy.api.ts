@@ -13,13 +13,15 @@ export function newStrategyOperation(request: PlanningRequest): StrategyOperatio
 }
 
 export class StrategyTransportError extends Error {
-  constructor(message: string, readonlyStatus: number, challenge?: string) {
+  constructor(message: string, readonlyStatus: number, challenge?: string, code?: string) {
     super(message);
     this.status = readonlyStatus;
     this.challenge = challenge;
+    this.code = code;
   }
   readonly status: number;
   readonly challenge?: string;
+  readonly code?: string;
 }
 
 async function send(path: string, options: RequestInit) {
@@ -37,14 +39,23 @@ async function send(path: string, options: RequestInit) {
   }
   const payload = await res.json().catch(() => null);
   if (!res.ok) {
-    const providerFailure = typeof payload?.code === 'string' && /^(TOMTOM_|NO_ROUTES|ROUTING_BUSY)/.test(payload.code);
-    const message = providerFailure ? 'TomTom route unavailable. Check provider configuration and retry.' : res.status === 502 || res.status === 503 ?
+    const code = typeof payload?.code === 'string' ? payload.code : undefined;
+    const providerFailure = code !== undefined && /^(TOMTOM_|NO_ROUTES|ROUTING_BUSY)/.test(code);
+    const message = code === 'DEMO_SESSION_REQUIRED' ?
+      'Your demo session expired. Sign in again to continue.' :
+      code === 'CSRF_DENIED' ? 'Session verification failed. Sign in again and retry.' :
+      code === 'BACKEND_PROXY_AUTH_REJECTED' || code === 'DEMO_ACCESS_REQUIRED' ?
+      'The backend rejected the hosted proxy credential. Match STRATEGY_PROXY_TOKEN in Vercel and Render.' :
+      code === 'BACKEND_PROXY_NOT_CONFIGURED' || code === 'PROXY_AUTH_NOT_CONFIGURED' ?
+      'The hosted proxy is not configured. Check BACKEND_URL and STRATEGY_PROXY_TOKEN in Vercel and Render.' :
+      code === 'ORIGIN_DENIED' ? 'The backend rejected this site origin. Check its CORS allowlist.' :
+      providerFailure ? 'TomTom route unavailable. Check provider configuration and retry.' : res.status === 502 || res.status === 503 ?
       'Backend or secure demo proxy is unavailable. Retry shortly.' :
       res.status === 401 || res.status === 403 ? 'Demo session expired or access was denied. Sign in again.' :
       res.status === 400 ? 'Invalid planning request. Check the shipment, dates and costs.' :
       'Request failed. Review the inputs and retry.';
-    const detail = typeof payload?.code === 'string' && /^[A-Z_]+$/.test(payload.code) ? ` (${payload.code})` : '';
-    throw new StrategyTransportError(message+detail,res.status);
+    const detail = code && /^[A-Z_]+$/.test(code) ? ` (${code})` : '';
+    throw new StrategyTransportError(message+detail,res.status,undefined,code);
   }
   return payload;
 }
@@ -109,12 +120,28 @@ export async function localRequest(path: string, body?: unknown, key?: string) {
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (key) headers['Idempotency-Key'] = key;
   const proxyUrl = `/api/demo-proxy?path=${encodeURIComponent(path)}`;
-  return send(proxyUrl, {
+  const options: RequestInit = {
     method,
     credentials: 'same-origin',
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  };
+  try {
+    return await send(proxyUrl, options);
+  } catch (error) {
+    const auth = useAuthStore.getState();
+    if (!(error instanceof StrategyTransportError) ||
+        error.code !== 'DEMO_SESSION_REQUIRED' || !auth.demoLoginEnabled) {
+      throw error;
+    }
+    await auth.loginDemoInstant();
+    const renewedSession = useAuthStore.getState();
+    if (!renewedSession.isAuthenticated || !renewedSession.csrfToken) {
+      throw new StrategyTransportError('Demo sign-in did not restore a valid session.', 401);
+    }
+    headers['X-CSRF-Token'] = renewedSession.csrfToken;
+    return send(proxyUrl, options);
+  }
 }
 
 async function requestRevision(id: string | null, operation?: StrategyOperation): Promise<StrategyRevision> {
