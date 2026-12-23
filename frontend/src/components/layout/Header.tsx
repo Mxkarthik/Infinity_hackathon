@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { LogOut } from 'lucide-react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { appConfig, isNavItemActive, navigationItems } from '@/config';
@@ -24,10 +25,16 @@ export function Header() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const logout = useAuthStore((state) => state.logout);
+  const [logoutError, setLogoutError] = useState<string | null>(null);
 
-  const handleLogout = () => {
-    logout();
-    navigate('/', { replace: true });
+  const handleLogout = async () => {
+    setLogoutError(null);
+    try {
+      await logout();
+      navigate('/', { replace: true });
+    } catch (error) {
+      setLogoutError(error instanceof Error ? error.message : 'Unable to end the session.');
+    }
   };
 
   return (
@@ -84,7 +91,7 @@ export function Header() {
         {/* Mobile logout button */}
         <button
           type="button"
-          onClick={handleLogout}
+          onClick={() => { void handleLogout(); }}
           aria-label="Log out"
           title="Log out"
           className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#475569] transition-colors hover:bg-[#0f172a]/5 hover:text-[#0f172a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0f766e] lg:hidden"
@@ -117,7 +124,7 @@ export function Header() {
 
         <button
           type="button"
-          onClick={handleLogout}
+          onClick={() => { void handleLogout(); }}
           aria-label="Log out"
           title="Log out"
           className="fleet-float-chip inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-[12px] font-medium text-[#475569] transition-colors hover:text-[#0f172a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0f766e]"
@@ -126,6 +133,14 @@ export function Header() {
           <span className="hidden xl:inline">Log out</span>
         </button>
       </div>
+      {logoutError ? (
+        <p
+          role="alert"
+          className="fixed right-4 bottom-4 z-[1100] rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 shadow-lg"
+        >
+          {logoutError}
+        </p>
+      ) : null}
     </>
   );
 }

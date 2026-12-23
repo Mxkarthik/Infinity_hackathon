@@ -255,8 +255,7 @@ function AssistantView({
         {/* Inline voice backend notice (never fakes live STT/TTS!) */}
         {isOffline ? (
           <p className="rounded-[10px] border border-amber-200 bg-amber-50/85 px-2.5 py-1.5 text-[10px] text-amber-800">
-            Voice server (localhost:4000) is offline. Text commands still work locally via
-            the deterministic evaluator.
+            Voice service is offline. Text commands still work through the deterministic evaluator.
           </p>
         ) : null}
 

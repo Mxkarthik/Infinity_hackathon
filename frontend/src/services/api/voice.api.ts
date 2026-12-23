@@ -512,6 +512,22 @@ export function strategyTurn(id:string, sessionId:string, respondWithAudio:boole
   const path = '/api/v1/strategies/'+encodeURIComponent(id)+'/voice/';
   const context = {sessionId,respondWithAudio,confirmationId};
   if (input instanceof Blob) {
+    if (!import.meta.env.DEV) {
+      return transcribeVoiceAudio({ audioBlob: input, mode: 'codemix' }).then((transcription) => {
+        const languageHint =
+          transcription.languageCode === 'en-IN' ||
+          transcription.languageCode === 'hi-IN' ||
+          transcription.languageCode === 'te-IN'
+            ? transcription.languageCode
+            : 'unknown';
+        return localRequest(path+'text',{
+          sessionId,
+          respondWithAudio,
+          languageHint,
+          text:transcription.transcript,
+        });
+      });
+    }
     const form = new FormData();
     form.append('sessionId',sessionId);
     form.append('respondWithAudio',String(respondWithAudio));

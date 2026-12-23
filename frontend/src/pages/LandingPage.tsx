@@ -10,6 +10,8 @@ type AuthMode = 'login' | 'signup' | 'forgot';
 export function LandingPage() {
   const navigate = useNavigate();
   const loginDemo = useAuthStore((state) => state.loginDemo);
+  const authError = useAuthStore((state) => state.authError);
+  const showLocalDemo = import.meta.env.DEV;
   const [isIntroComplete, setIsIntroComplete] = useState(false);
   const [authMode, setAuthMode] = useState<AuthMode>('login');
 
@@ -42,9 +44,17 @@ export function LandingPage() {
     return () => observer.disconnect();
   }, [authMode, isIntroComplete]);
 
-  const handleDemoLogin = useCallback(
-    (email: string) => {
-      loginDemo(email);
+  const handleLogin = useCallback(
+    async (email: string, password: string) => {
+      await loginDemo(email, password);
+      navigate('/dashboard', { replace: true });
+    },
+    [loginDemo, navigate],
+  );
+
+  const handleLocalSignup = useCallback(
+    async (email: string) => {
+      await loginDemo(email);
       navigate('/dashboard', { replace: true });
     },
     [loginDemo, navigate],
@@ -97,19 +107,21 @@ export function LandingPage() {
                 <div ref={formMeasureRef} key={authMode} className={styles.formSwitchContainer}>
                 {authMode === 'login' ? (
                   <LoginForm
-                    onSwitchToSignup={() => setAuthMode('signup')}
-                    onSwitchToForgot={() => {
+                    onSwitchToSignup={showLocalDemo ? () => setAuthMode('signup') : undefined}
+                    onSwitchToForgot={showLocalDemo ? () => {
                       setForgotSent(false);
                       setAuthMode('forgot');
-                    }}
-                    onLogin={handleDemoLogin}
+                    } : undefined}
+                    onLogin={handleLogin}
+                    showLocalDemo={showLocalDemo}
+                    initialError={authError}
                   />
-                ) : authMode === 'signup' ? (
+                ) : authMode === 'signup' && showLocalDemo ? (
                   <SignupForm
                     onSwitchToLogin={() => setAuthMode('login')}
-                    onLogin={handleDemoLogin}
+                    onLogin={handleLocalSignup}
                   />
-                ) : (
+                ) : showLocalDemo ? (
                   <form className={styles.authForm} onSubmit={handleForgotSubmit} noValidate>
                     <h1 className={styles.heading}>Reset password.</h1>
                     <p className={styles.subtitle}>
@@ -154,6 +166,8 @@ export function LandingPage() {
                       </button>
                     </p>
                   </form>
+                ) : (
+                  <LoginForm onLogin={handleLogin} initialError={authError} />
                 )}
                 </div>
               </div>

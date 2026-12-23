@@ -4,7 +4,7 @@ import styles from '@/styles/LandingPage.module.css';
 
 export interface SignupFormProps {
   onSwitchToLogin: () => void;
-  onLogin?: (email: string) => void;
+  onLogin?: (email: string) => void | Promise<void>;
 }
 
 export function SignupForm({ onSwitchToLogin, onLogin }: SignupFormProps) {
@@ -15,13 +15,19 @@ export function SignupForm({ onSwitchToLogin, onLogin }: SignupFormProps) {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [demoMessage, setDemoMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const targetEmail = email.trim() || 'demo@fleetai.io';
     const displayName = fullName.trim() || 'Demo Operator';
-    setDemoMessage(`Demo account created for ${displayName} (${targetEmail}).`);
-    onLogin?.(targetEmail);
+    setErrorMessage(null);
+    try {
+      await onLogin?.(targetEmail);
+      setDemoMessage(`Demo account created for ${displayName} (${targetEmail}).`);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Unable to start the local demo session.');
+    }
   };
 
   return (
@@ -134,6 +140,11 @@ export function SignupForm({ onSwitchToLogin, onLogin }: SignupFormProps) {
       {demoMessage ? (
         <p className={styles.demoNotice} role="status" aria-live="polite">
           {demoMessage}
+        </p>
+      ) : null}
+      {errorMessage ? (
+        <p className={styles.errorNotice} role="alert">
+          {errorMessage}
         </p>
       ) : null}
 

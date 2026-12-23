@@ -1,0 +1,126 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import authHandler from '../netlify/functions/demo-auth.mjs';
+import proxyHandler from '../netlify/functions/demo-api.mjs';
+
+const authEnvKeys = [
+  'DEMO_ACCESS_EMAIL',
+  'DEMO_ACCESS_PASSWORD',
+  'DEMO_SESSION_SECRET',
+  'BACKEND_URL',
+  'STRATEGY_PROXY_TOKEN',
+];
+
+function configureEnv(t) {
+  const previous = Object.fromEntries(authEnvKeys.map((key) => [key, process.env[key]]));
+  t.after(() => {
+    for (const key of authEnvKeys) {
+      if (previous[key] === undefined) delete process.env[key];
+      else process.env[key] = previous[key];
+    }
+  });
+  Object.assign(process.env, {
+    DEMO_ACCESS_EMAIL: 'operator@example.test',
+    DEMO_ACCESS_PASSWORD: 'test-password-with-sufficient-length',
+    DEMO_SESSION_SECRET: 'test-session-signing-secret-with-more-than-32-characters',
+    BACKEND_URL: 'https://backend.example.test',
+    STRATEGY_PROXY_TOKEN: 'test-server-proxy-token-with-more-than-32-characters',
+  });
+}
+
+async function login() {
+  const response = await authHandler(new Request('https://demo.example.test/api/demo-auth', {
+    method: 'POST',
+    headers: {
+      Origin: 'https://demo.example.test',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      action: 'login',
+      email: 'operator@example.test',
+      password: 'test-password-with-sufficient-length',
+    }),
+  }));
+  const payload = await response.json();
+  return {
+    response,
+    payload,
+    cookie: response.headers.get('set-cookie').split(';')[0],
+  };
+}
+
+test('hosted demo authentication issues a protected session and enforces same-origin CSRF logout', async (t) => {
+  configureEnv(t);
+  const { response, payload, cookie } = await login();
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('set-cookie'), /HttpOnly; Secure; SameSite=Strict/);
+  assert.equal(payload.session.isDemo, true);
+  assert.equal(typeof payload.csrfToken, 'string');
+
+  const restored = await authHandler(new Request('https://demo.example.test/api/demo-auth', {
+    headers: { Cookie: cookie },
+  }));
+  assert.equal(restored.status, 200);
+
+  const denied = await authHandler(new Request('https://demo.example.test/api/demo-auth', {
+    method: 'POST',
+    headers: { Origin: 'https://attacker.example', Cookie: cookie, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'logout' }),
+  }));
+  assert.equal(denied.status, 403);
+
+  const loggedOut = await authHandler(new Request('https://demo.example.test/api/demo-auth', {
+    method: 'POST',
+    headers: {
+      Origin: 'https://demo.example.test',
+      Cookie: cookie,
+      'X-CSRF-Token': payload.csrfToken,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ action: 'logout' }),
+  }));
+  assert.equal(loggedOut.status, 200);
+  assert.match(loggedOut.headers.get('set-cookie'), /Max-Age=0/);
+});
+
+test('hosted proxy enforces the session, CSRF, route allowlist and server-only backend credential', async (t) => {
+  configureEnv(t);
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  const { payload, cookie } = await login();
+  const strategyId = '123e4567-e89b-42d3-a456-426614174000';
+  let upstream;
+  globalThis.fetch = async (url, init) => {
+    upstream = { url, init };
+    return Response.json({ strategyId, revision: 1 });
+  };
+
+  const invoke = (path, { method = 'GET', csrfToken, origin = 'https://demo.example.test' } = {}) =>
+    proxyHandler(new Request(`https://demo.example.test/api/demo-proxy?path=${encodeURIComponent(path)}`, {
+      method,
+      headers: {
+        Cookie: cookie,
+        Origin: origin,
+        ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}),
+        ...(method === 'POST' ? { 'Content-Type': 'application/json' } : {}),
+      },
+      ...(method === 'POST' ? { body: '{}' } : {}),
+    }));
+
+  const missingCsrf = await invoke('/api/v1/optimization/routes/live', { method: 'POST' });
+  assert.equal(missingCsrf.status, 403);
+  assert.equal(upstream, undefined);
+
+  const allowed = await invoke(`/api/v1/strategies/${strategyId}`, { csrfToken: payload.csrfToken });
+  assert.equal(allowed.status, 200);
+  assert.equal(upstream.url, `https://backend.example.test/api/v1/strategies/${strategyId}`);
+  assert.equal(upstream.init.headers.get('Authorization'), `Bearer ${process.env.STRATEGY_PROXY_TOKEN}`);
+  assert.doesNotMatch(await allowed.text(), /test-server-proxy-token/);
+
+  const rejectedPath = await invoke('/api/v1/dispatch/confirm', {
+    method: 'POST',
+    csrfToken: payload.csrfToken,
+  });
+  assert.equal(rejectedPath.status, 404);
+  assert.equal(upstream.url, `https://backend.example.test/api/v1/strategies/${strategyId}`);
+});

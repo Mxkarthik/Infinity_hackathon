@@ -1,48 +1,61 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { ArrowRight, Eye, EyeOff, Lock, Mail } from 'lucide-react';
 import styles from '@/styles/LandingPage.module.css';
 
-const DEMO_EMAIL = 'demo@fleetai.io';
-const DEMO_PASSWORD = 'demo-fleet-access';
-
 export interface LoginFormProps {
-  onSwitchToSignup: () => void;
+  onSwitchToSignup?: () => void;
   onSwitchToForgot?: () => void;
-  onLogin?: (email: string) => void;
+  onLogin: (email: string, password: string) => Promise<void>;
+  showLocalDemo?: boolean;
+  initialError?: string | null;
 }
 
-export function LoginForm({ onSwitchToSignup, onSwitchToForgot, onLogin }: LoginFormProps) {
+export function LoginForm({
+  onSwitchToSignup,
+  onSwitchToForgot,
+  onLogin,
+  showLocalDemo = false,
+  initialError,
+}: LoginFormProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const authenticate = (targetEmail: string, targetPassword: string) => {
+  useEffect(() => {
+    if (initialError) setErrorMessage(initialError);
+  }, [initialError]);
+
+  const authenticate = async (targetEmail: string, targetPassword: string, localDemo = false) => {
     if (isSubmitting) return;
     const normalizedEmail = targetEmail.trim().toLowerCase();
-
-    if (normalizedEmail !== DEMO_EMAIL || targetPassword !== DEMO_PASSWORD) {
-      setErrorMessage('Invalid demo credentials. Use demo@fleetai.io and demo-fleet-access.');
+    if (!normalizedEmail || (!localDemo && !targetPassword)) {
+      setErrorMessage('Enter your demo email and password.');
       return;
     }
 
     setErrorMessage(null);
     setIsSubmitting(true);
-    window.setTimeout(() => {
-      onLogin?.(DEMO_EMAIL);
-    }, 220);
+    try {
+      await onLogin(normalizedEmail, targetPassword);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Sign-in failed. Please retry.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    authenticate(email, password);
+    void authenticate(email, password);
   };
 
   const handleDemoSignIn = () => {
-    setEmail(DEMO_EMAIL);
-    setPassword(DEMO_PASSWORD);
-    authenticate(DEMO_EMAIL, DEMO_PASSWORD);
+    const localEmail = 'local-demo@invalid.test';
+    setEmail(localEmail);
+    setPassword('');
+    void authenticate(localEmail, '', true);
   };
 
   return (
@@ -107,13 +120,15 @@ export function LoginForm({ onSwitchToSignup, onSwitchToForgot, onLogin }: Login
           <input type="checkbox" disabled className={styles.checkbox} />
           <span>Remember me (demo disabled)</span>
         </label>
-        <button
-          type="button"
-          onClick={onSwitchToForgot}
-          className={styles.switchLink}
-        >
-          Forgot password?
-        </button>
+        {onSwitchToForgot ? (
+          <button
+            type="button"
+            onClick={onSwitchToForgot}
+            className={styles.switchLink}
+          >
+            Forgot password?
+          </button>
+        ) : null}
       </div>
 
       <div className={`${styles.actionStack} ${styles.revealItem} ${styles.staggerButton}`}>
@@ -124,14 +139,16 @@ export function LoginForm({ onSwitchToSignup, onSwitchToForgot, onLogin }: Login
           ) : null}
         </button>
 
-        <button
-          type="button"
-          disabled={isSubmitting}
-          onClick={handleDemoSignIn}
-          className={styles.demoButton}
-        >
-          One-Click Demo Sign In
-        </button>
+        {showLocalDemo ? (
+          <button
+            type="button"
+            disabled={isSubmitting}
+            onClick={handleDemoSignIn}
+            className={styles.demoButton}
+          >
+            Local Demo Sign In
+          </button>
+        ) : null}
       </div>
 
       {errorMessage ? (
@@ -140,16 +157,18 @@ export function LoginForm({ onSwitchToSignup, onSwitchToForgot, onLogin }: Login
         </p>
       ) : null}
 
-      <p className={`${styles.switchPrompt} ${styles.revealItem} ${styles.staggerSwitch}`}>
-        Don&apos;t have an account?{' '}
-        <button
-          type="button"
-          onClick={onSwitchToSignup}
-          className={styles.switchLink}
-        >
-          Create account
-        </button>
-      </p>
+      {onSwitchToSignup ? (
+        <p className={`${styles.switchPrompt} ${styles.revealItem} ${styles.staggerSwitch}`}>
+          Don&apos;t have an account?{' '}
+          <button
+            type="button"
+            onClick={onSwitchToSignup}
+            className={styles.switchLink}
+          >
+            Create account
+          </button>
+        </p>
+      ) : null}
     </form>
   );
 }

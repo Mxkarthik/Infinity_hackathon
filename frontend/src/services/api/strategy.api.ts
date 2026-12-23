@@ -1,5 +1,7 @@
 import type { PlanningRequest } from '@/features/fleet-allocation/types/planning.types';
 import type { StrategyRevision } from '@/types/strategy.types';
+import { envConfig } from '@/config';
+import { useAuthStore } from '@/stores/auth.store';
 
 export interface StrategyOperation {
   request: PlanningRequest;
@@ -23,18 +25,24 @@ export class StrategyTransportError extends Error {
 async function send(path: string, options: RequestInit) {
   let res: Response;
   try {
-    res = await fetch(path, {...options, redirect:'error', credentials:'same-origin', signal:AbortSignal.timeout(path.includes('/voice/') ? 95000 : 35000)});
+    res = await fetch(path, {
+      ...options,
+      redirect: 'error',
+      signal: AbortSignal.timeout(
+        path.includes('/voice/') || path.startsWith('/api/demo-proxy') ? 55_000 : 35_000,
+      ),
+    });
   } catch {
-    throw new StrategyTransportError('Connection failed. Check the local Vite and backend servers, then retry.',0);
+    throw new StrategyTransportError('Connection failed. Check the backend connection and retry.', 0);
   }
   const payload = await res.json().catch(() => null);
   if (!res.ok) {
     const providerFailure = typeof payload?.code === 'string' && /^(TOMTOM_|NO_ROUTES|ROUTING_BUSY)/.test(payload.code);
-    const message = providerFailure ? 'TomTom route unavailable. Check network access and provider configuration, then retry.' : res.status === 502 || res.status === 503 ?
-      'Backend unavailable or at capacity. Check the server on port 4000 and retry.' :
-      res.status === 401 || res.status === 403 ? 'Access denied. Check the local session and server configuration.' :
+    const message = providerFailure ? 'TomTom route unavailable. Check provider configuration and retry.' : res.status === 502 || res.status === 503 ?
+      'Backend or secure demo proxy is unavailable. Retry shortly.' :
+      res.status === 401 || res.status === 403 ? 'Demo session expired or access was denied. Sign in again.' :
       res.status === 400 ? 'Invalid planning request. Check the shipment, dates and costs.' :
-      'Local request failed. Review the inputs and retry.';
+      'Request failed. Review the inputs and retry.';
     const detail = typeof payload?.code === 'string' && /^[A-Z_]+$/.test(payload.code) ? ` (${payload.code})` : '';
     throw new StrategyTransportError(message+detail,res.status);
   }
@@ -43,14 +51,70 @@ async function send(path: string, options: RequestInit) {
 
 let sessionRequest: Promise<{csrf:string}> | undefined;
 export async function localRequest(path: string, body?: unknown, key?: string) {
-  // Concurrent route and simulation requests share the same session handshake.
-  sessionRequest ??= send('/api/demo/session',{method:'POST',headers:{'X-VQ-Session':'local'}}).finally(()=>{sessionRequest=undefined;});
-  const session = await sessionRequest;
-  if (typeof session?.csrf !== 'string') throw new StrategyTransportError('Invalid demo session.',403);
-  const headers: Record<string,string> = {'X-VQ-CSRF':session.csrf};
-  if (body !== undefined && !(body instanceof FormData)) headers['Content-Type'] = 'application/json';
+  const method = body === undefined ? 'GET' : 'POST';
+
+  if (import.meta.env.DEV) {
+    sessionRequest ??= send('/api/demo/session', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'X-VQ-Session': 'local' },
+    }).finally(() => { sessionRequest = undefined; });
+    const session = await sessionRequest;
+    if (typeof session?.csrf !== 'string') throw new StrategyTransportError('Invalid local demo session.', 403);
+    const headers: Record<string, string> = { 'X-VQ-CSRF': session.csrf };
+    if (body !== undefined && !(body instanceof FormData)) headers['Content-Type'] = 'application/json';
+    if (key) headers['Idempotency-Key'] = key;
+    return send(path, {
+      method,
+      credentials: 'same-origin',
+      headers,
+      body: body instanceof FormData ? body : body === undefined ? undefined : JSON.stringify(body),
+    });
+  }
+
+  if (path === '/api/demo/allocation') {
+    throw new StrategyTransportError('The local synthetic replay is unavailable on the hosted site.', 404);
+  }
+
+  const protectedPath =
+    path.startsWith('/api/v1/strategies/') ||
+    path === '/api/v1/strategies' ||
+    path === '/api/v1/optimization/routes/live' ||
+    path === '/api/v1/optimization/routes/traffic';
+  if (!protectedPath) {
+    return send(`${envConfig.backendUrl}${path}`, {
+      method,
+      credentials: 'omit',
+      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  }
+
+  if (body instanceof FormData) {
+    throw new StrategyTransportError('Hosted strategy voice requests must use text after direct STT.', 413);
+  }
+
+  const authState = useAuthStore.getState();
+  let { csrfToken, isAuthenticated } = authState;
+  const { restoreSession } = authState;
+  if (!isAuthenticated || !csrfToken) {
+    await restoreSession();
+    ({ csrfToken, isAuthenticated } = useAuthStore.getState());
+  }
+  if (!isAuthenticated || !csrfToken) {
+    throw new StrategyTransportError('Sign in to the hosted demo before using strategy and live routing.', 401);
+  }
+
+  const headers: Record<string, string> = { 'X-CSRF-Token': csrfToken };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (key) headers['Idempotency-Key'] = key;
-  return send(path, { method: body === undefined ? 'GET' : 'POST', headers, body: body instanceof FormData ? body : JSON.stringify(body) });
+  const proxyUrl = `/api/demo-proxy?path=${encodeURIComponent(path)}`;
+  return send(proxyUrl, {
+    method,
+    credentials: 'same-origin',
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
 }
 
 async function requestRevision(id: string | null, operation?: StrategyOperation): Promise<StrategyRevision> {

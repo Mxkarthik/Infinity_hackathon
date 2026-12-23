@@ -16,10 +16,13 @@ Modular React + TypeScript frontend for **Fleet AI**, an AI-powered linehaul tra
 
 ## Environment Configuration
 
-Copy `.env.example` to `.env` for local overrides:
+Copy `.env.example` to `.env` for local overrides. `VITE_API_BASE_URL` is the backend
+origin (not an API path); local development can use `http://localhost:4000`. Production
+builds require an HTTPS backend origin and reject localhost.
 
 ```env
-VITE_API_BASE_URL=http://localhost:5000/api/v1
+VITE_API_BASE_URL=https://infinity-hackathon-fy6u.onrender.com
+VITE_STRATEGY_EXECUTION=backend
 VITE_DATA_MODE=mock
 VITE_APP_NAME=Fleet AI
 VITE_MAP_STYLE_URL=https://tiles.openfreemap.org/styles/positron
@@ -27,8 +30,19 @@ VITE_MAP_DARK_STYLE_URL=https://tiles.openfreemap.org/styles/dark
 ```
 
 - `VITE_DATA_MODE=mock` serves the deterministic synthetic freight dataset (`src/services/mocks/freight.mock.ts`).
-- `VITE_DATA_MODE=api` calls `GET {VITE_API_BASE_URL}/freights` (provisional endpoint; never silently falls back to mock data on failure).
+- `VITE_DATA_MODE=api` calls `GET {VITE_API_BASE_URL}/api/v1/freights` (provisional endpoint; never silently falls back to mock data on failure).
 - `VITE_MAP_STYLE_URL` configures the MapLibre vector style URL.
+- Netlify server-side functions require `BACKEND_URL`, `DEMO_ACCESS_EMAIL`,
+  `DEMO_ACCESS_PASSWORD`, `DEMO_SESSION_SECRET`, and `STRATEGY_PROXY_TOKEN` as
+  server-only environment variables. Never expose these through `VITE_` variables.
+- Configure Render `ALLOWED_ORIGINS` with the exact deployed Netlify site origin and
+  local development origins. The Netlify demo proxy uses `STRATEGY_PROXY_TOKEN` for
+  protected strategy and live-routing endpoints; the browser receives only an
+  HttpOnly demo-session cookie and a CSRF token.
+
+The root `netlify.toml` sets the frontend base directory, `npm ci && npm run build`,
+`dist` publish directory, Netlify Functions directory, Node.js runtime, and SPA
+fallback for dashboard page refreshes.
 
 ## Key Phase 02 Modules
 

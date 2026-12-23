@@ -1,11 +1,16 @@
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync,writeFileSync,mkdirSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {Readable} from 'node:stream';
+import {createServer} from 'vite';
 import {strategyMiddleware} from '../server/strategyProxy.ts';
-import {newStrategyOperation,createStrategy,getStrategy} from '../src/services/api/strategy.api.ts';
+
+const vite = await createServer({server:{middlewareMode:true},appType:'custom'});
+const {newStrategyOperation,createStrategy,getStrategy} =
+  await vite.ssrLoadModule('/src/services/api/strategy.api.ts');
+after(async()=>vite.close());
 
 test('automatic local planning session, CSRF, fixed destination, key forwarding and upstream failure',async t=>{
   const dir=mkdtempSync(join(tmpdir(),'vq-'));

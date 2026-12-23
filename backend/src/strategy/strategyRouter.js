@@ -1,22 +1,20 @@
 const express = require("express");
-const { createHash, timingSafeEqual } = require("node:crypto");
 const { ZodError } = require("zod");
 const { StrategyError } = require("./strategyRepository");
+const { authorizeStrategyRequest } = require("../shared/strategyAccess");
 
-const digest = value => createHash("sha256").update(value).digest();
-
-function createStrategyRouter(service, token = process.env.STRATEGY_DEMO_TOKEN, voiceRouter) {
+function createStrategyRouter(
+  service,
+  token = process.env.STRATEGY_DEMO_TOKEN,
+  voiceRouter,
+  proxyToken = process.env.STRATEGY_PROXY_TOKEN,
+) {
   const router = express.Router();
-  // One controlled local owner. Never trust forwarded addresses or a body owner ID.
   router.use((req,res,next) => {
     res.set("Cache-Control","no-store");
-    if (!token || token.length < 32 || !["127.0.0.1","::1","::ffff:127.0.0.1"].includes(req.socket.remoteAddress)) {
-      return res.status(403).json({code:"LOCAL_DEMO_ONLY"});
-    }
-    if (!timingSafeEqual(digest(req.get("Authorization") || ""), digest("Bearer " + token))) {
-      return res.status(401).json({code:"DEMO_ACCESS_REQUIRED"});
-    }
-    res.locals.owner = digest(token).toString("hex");
+    const access = authorizeStrategyRequest(req, { demoToken: token, proxyToken });
+    if (!access.ok) return res.status(access.status).json({code:access.code});
+    res.locals.owner = access.owner;
     next();
   });
   if (voiceRouter) router.use("/:id/voice", voiceRouter);
