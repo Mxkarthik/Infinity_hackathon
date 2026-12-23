@@ -10,7 +10,9 @@ type AuthMode = 'login' | 'signup' | 'forgot';
 export function LandingPage() {
   const navigate = useNavigate();
   const loginDemo = useAuthStore((state) => state.loginDemo);
+  const loginDemoInstant = useAuthStore((state) => state.loginDemoInstant);
   const authError = useAuthStore((state) => state.authError);
+  const demoLoginEnabled = useAuthStore((state) => state.demoLoginEnabled);
   const showLocalDemo = import.meta.env.DEV;
   const [isIntroComplete, setIsIntroComplete] = useState(false);
   const [authMode, setAuthMode] = useState<AuthMode>('login');
@@ -51,6 +53,11 @@ export function LandingPage() {
     },
     [loginDemo, navigate],
   );
+
+  const handleInstantDemoLogin = useCallback(async () => {
+    await loginDemoInstant();
+    navigate('/dashboard', { replace: true });
+  }, [loginDemoInstant, navigate]);
 
   const handleLocalSignup = useCallback(
     async (email: string) => {
@@ -114,6 +121,8 @@ export function LandingPage() {
                     } : undefined}
                     onLogin={handleLogin}
                     showLocalDemo={showLocalDemo}
+                    showDemoLogin={!showLocalDemo && demoLoginEnabled}
+                    onDemoLogin={handleInstantDemoLogin}
                     initialError={authError}
                   />
                 ) : authMode === 'signup' && showLocalDemo ? (

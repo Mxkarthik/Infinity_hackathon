@@ -11,6 +11,8 @@ export interface DemoSession {
 interface HostedAuthResponse {
   session?: { email?: unknown; isDemo?: unknown };
   csrfToken?: unknown;
+  demoLoginEnabled?: unknown;
+  code?: unknown;
 }
 
 function readLocalSession(): DemoSession | null {
@@ -43,9 +45,11 @@ function parseSession(payload: HostedAuthResponse): { session: DemoSession; csrf
   };
 }
 
-function authErrorMessage(status: number): string {
+function authErrorMessage(status: number, code?: unknown): string {
+  if (code === 'DEMO_LOGIN_DISABLED') return 'Instant demo access is disabled. Use email and password instead.';
   if (status === 401) return 'Invalid demo email or password.';
   if (status === 403) return 'Demo access was denied. Refresh the page and try again.';
+  if (status === 429) return 'Too many sign-in attempts. Wait a moment and retry.';
   if (status === 503) return 'Hosted demo authentication is not configured.';
   return 'Unable to verify demo access. Please retry.';
 }
@@ -56,7 +60,9 @@ export interface AuthStoreState {
   isAuthenticated: boolean;
   isInitializing: boolean;
   authError: string | null;
+  demoLoginEnabled: boolean;
   loginDemo: (email: string, password?: string) => Promise<void>;
+  loginDemoInstant: () => Promise<void>;
   restoreSession: () => Promise<void>;
   logout: () => Promise<void>;
 }
@@ -69,6 +75,7 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
   isAuthenticated: initialSession !== null,
   isInitializing: !isLocalDevelopment,
   authError: null,
+  demoLoginEnabled: false,
   loginDemo: async (email: string, password = '') => {
     set({ authError: null });
     if (isLocalDevelopment) {
@@ -93,7 +100,7 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
       const payload = (await response.json().catch(() => null)) as HostedAuthResponse | null;
       const parsed = payload && parseSession(payload);
       if (!response.ok || !parsed) {
-        const message = authErrorMessage(response.status);
+        const message = authErrorMessage(response.status, payload?.code);
         set({ authError: message });
         throw new Error(message);
       }
@@ -102,6 +109,42 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
         csrfToken: parsed.csrfToken,
         isAuthenticated: true,
         isInitializing: false,
+        demoLoginEnabled: payload.demoLoginEnabled === true,
+        authError: null,
+      });
+    } catch (error) {
+      if (error instanceof Error && get().authError) throw error;
+      const message = 'Unable to reach hosted demo authentication.';
+      set({ authError: message });
+      throw new Error(message);
+    }
+  },
+  loginDemoInstant: async () => {
+    set({ authError: null });
+    if (isLocalDevelopment) {
+      throw new Error('Instant demo access is only available in the hosted demo.');
+    }
+
+    try {
+      const response = await fetch('/api/demo-auth', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ action: 'demo' }),
+      });
+      const payload = (await response.json().catch(() => null)) as HostedAuthResponse | null;
+      const parsed = payload && parseSession(payload);
+      if (!response.ok || !parsed) {
+        const message = authErrorMessage(response.status, payload?.code);
+        set({ authError: message });
+        throw new Error(message);
+      }
+      set({
+        session: parsed.session,
+        csrfToken: parsed.csrfToken,
+        isAuthenticated: true,
+        isInitializing: false,
+        demoLoginEnabled: payload.demoLoginEnabled === true,
         authError: null,
       });
     } catch (error) {
@@ -130,18 +173,26 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
         headers: { Accept: 'application/json' },
       });
       if (response.status === 401) {
-        set({ session: null, csrfToken: null, isAuthenticated: false, isInitializing: false });
-        return;
-      }
-      const payload = (await response.json().catch(() => null)) as HostedAuthResponse | null;
-      const parsed = payload && parseSession(payload);
-      if (!response.ok || !parsed) {
-        const message = authErrorMessage(response.status);
+        const payload = (await response.json().catch(() => null)) as HostedAuthResponse | null;
         set({
           session: null,
           csrfToken: null,
           isAuthenticated: false,
           isInitializing: false,
+          demoLoginEnabled: payload?.demoLoginEnabled === true,
+        });
+        return;
+      }
+      const payload = (await response.json().catch(() => null)) as HostedAuthResponse | null;
+      const parsed = payload && parseSession(payload);
+      if (!response.ok || !parsed) {
+        const message = authErrorMessage(response.status, payload?.code);
+        set({
+          session: null,
+          csrfToken: null,
+          isAuthenticated: false,
+          isInitializing: false,
+          demoLoginEnabled: payload?.demoLoginEnabled === true,
           authError: message,
         });
         return;
@@ -151,6 +202,7 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
         csrfToken: parsed.csrfToken,
         isAuthenticated: true,
         isInitializing: false,
+        demoLoginEnabled: payload.demoLoginEnabled === true,
         authError: null,
       });
     } catch {
@@ -159,6 +211,7 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
         csrfToken: null,
         isAuthenticated: false,
         isInitializing: false,
+        demoLoginEnabled: false,
         authError: 'Unable to verify hosted demo access. Check your connection and retry.',
       });
     }
@@ -174,7 +227,8 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
         body: JSON.stringify({ action: 'logout' }),
       });
       if (!response.ok) {
-        const message = authErrorMessage(response.status);
+        const payload = (await response.json().catch(() => null)) as HostedAuthResponse | null;
+        const message = authErrorMessage(response.status, payload?.code);
         set({ authError: message });
         throw new Error(message);
       }

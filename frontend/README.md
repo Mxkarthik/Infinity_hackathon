@@ -34,7 +34,9 @@ VITE_MAP_DARK_STYLE_URL=https://tiles.openfreemap.org/styles/dark
 - `VITE_MAP_STYLE_URL` configures the MapLibre vector style URL.
 - Vercel server-side functions require `BACKEND_URL`, `DEMO_ACCESS_EMAIL`,
   `DEMO_ACCESS_PASSWORD`, `DEMO_SESSION_SECRET`, and `STRATEGY_PROXY_TOKEN` as
-  server-only environment variables. Never expose these through `VITE_` variables.
+  server-only environment variables. `ENABLE_DEMO_LOGIN=true` enables the optional
+  one-click demo button; leave it unset or false to disable that entry point. Never
+  expose credentials or tokens through `VITE_` variables.
 - Configure Render `ALLOWED_ORIGINS` with the exact deployed Vercel site origin and
   local development origins. The Vercel demo proxy uses `STRATEGY_PROXY_TOKEN` for
   protected strategy and live-routing endpoints; the browser receives only an
@@ -52,11 +54,17 @@ VITE_API_BASE_URL=https://infinity-hackathon-1.onrender.com
 VITE_STRATEGY_EXECUTION=backend
 VITE_DATA_MODE=mock
 BACKEND_URL=https://infinity-hackathon-1.onrender.com
+ENABLE_DEMO_LOGIN=true
 DEMO_ACCESS_EMAIL=<restricted demo account>
 DEMO_ACCESS_PASSWORD=<unique value, at least 16 characters>
 DEMO_SESSION_SECRET=<random secret, at least 32 characters>
 STRATEGY_PROXY_TOKEN=<random token, at least 32 characters>
 ```
+
+The one-click option authenticates against the same server-configured restricted demo
+account as email/password login. Its signed HttpOnly session and CSRF checks are
+unchanged, and the Vercel proxy continues to allow only its existing planning and
+voice routes; dispatch routes are not exposed.
 
 Set `ALLOWED_ORIGINS=https://infinity-hackathon-ed1y.vercel.app` and the matching
 `STRATEGY_PROXY_TOKEN` in Render. Set `TOMTOM_API_KEY` and `SARVAM_API_KEY` there if

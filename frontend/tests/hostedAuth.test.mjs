@@ -10,6 +10,7 @@ const authEnvKeys = [
   'DEMO_ACCESS_EMAIL',
   'DEMO_ACCESS_PASSWORD',
   'DEMO_SESSION_SECRET',
+  'ENABLE_DEMO_LOGIN',
   'BACKEND_URL',
   'STRATEGY_PROXY_TOKEN',
 ];
@@ -26,6 +27,7 @@ function configureEnv(t) {
     DEMO_ACCESS_EMAIL: 'operator@example.test',
     DEMO_ACCESS_PASSWORD: 'test-password-with-sufficient-length',
     DEMO_SESSION_SECRET: 'test-session-signing-secret-with-more-than-32-characters',
+    ENABLE_DEMO_LOGIN: 'false',
     BACKEND_URL: 'https://backend.example.test',
     STRATEGY_PROXY_TOKEN: 'test-server-proxy-token-with-more-than-32-characters',
   });
@@ -85,6 +87,91 @@ test('hosted demo authentication issues a protected session and enforces same-or
   }));
   assert.equal(loggedOut.status, 200);
   assert.match(loggedOut.headers.get('set-cookie'), /Max-Age=0/);
+});
+
+test('one-click demo access is disabled unless explicitly enabled server-side', async (t) => {
+  configureEnv(t);
+  const status = await authHandler(new Request('https://demo.example.test/api/demo-auth', {
+    headers: { Accept: 'application/json' },
+  }));
+  assert.equal(status.status, 401);
+  assert.equal((await status.json()).demoLoginEnabled, false);
+
+  const denied = await authHandler(new Request('https://demo.example.test/api/demo-auth', {
+    method: 'POST',
+    headers: { Origin: 'https://demo.example.test', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'demo' }),
+  }));
+  assert.equal(denied.status, 403);
+  assert.equal((await denied.json()).code, 'DEMO_LOGIN_DISABLED');
+  assert.equal(denied.headers.get('set-cookie'), null);
+});
+
+test('one-click demo session authorizes only the proxy allowlisted planning and voice routes', async (t) => {
+  configureEnv(t);
+  process.env.ENABLE_DEMO_LOGIN = 'true';
+  const response = await authHandler(new Request('https://demo.example.test/api/demo-auth', {
+    method: 'POST',
+    headers: { Origin: 'https://demo.example.test', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'demo' }),
+  }));
+  const payload = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(payload.demoLoginEnabled, true);
+  assert.equal(payload.session.email, process.env.DEMO_ACCESS_EMAIL);
+  assert.match(response.headers.get('set-cookie'), /HttpOnly; Secure; SameSite=Strict/);
+  assert.doesNotMatch(JSON.stringify(payload), /test-password-with-sufficient-length|test-server-proxy-token/);
+
+  const originalFetch = globalThis.fetch;
+  const upstreamCalls = [];
+  t.after(() => { globalThis.fetch = originalFetch; });
+  globalThis.fetch = async (url, init) => {
+    upstreamCalls.push({ url, authorization: init.headers.get('Authorization') });
+    return Response.json({ status: 'success' });
+  };
+
+  const cookie = response.headers.get('set-cookie').split(';')[0];
+  const csrfToken = payload.csrfToken;
+  const strategyId = '123e4567-e89b-42d3-a456-426614174000';
+  const allowedPaths = [
+    '/api/v1/strategies',
+    '/api/v1/optimization/routes/live',
+    `/api/v1/strategies/${strategyId}/voice/text`,
+  ];
+  for (const path of allowedPaths) {
+    const proxied = await proxyHandler(new Request(
+      `https://demo.example.test/api/demo-proxy?path=${encodeURIComponent(path)}`,
+      {
+        method: 'POST',
+        headers: {
+          Origin: 'https://demo.example.test',
+          Cookie: cookie,
+          'X-CSRF-Token': csrfToken,
+          'Content-Type': 'application/json',
+        },
+        body: '{}',
+      },
+    ));
+    assert.equal(proxied.status, 200, path);
+    assert.match(proxied.headers.get('content-type'), /application\/json/);
+  }
+  const dispatch = await proxyHandler(new Request(
+    'https://demo.example.test/api/demo-proxy?path=%2Fapi%2Fv1%2Fdispatch%2Fconfirm',
+    {
+      method: 'POST',
+      headers: {
+        Origin: 'https://demo.example.test',
+        Cookie: cookie,
+        'X-CSRF-Token': csrfToken,
+        'Content-Type': 'application/json',
+      },
+      body: '{}',
+    },
+  ));
+  assert.equal(dispatch.status, 404);
+  assert.equal(upstreamCalls.length, allowedPaths.length);
+  assert.ok(upstreamCalls.every(({ authorization }) =>
+    authorization === `Bearer ${process.env.STRATEGY_PROXY_TOKEN}`));
 });
 
 test('hosted proxy enforces the session, CSRF, route allowlist and server-only backend credential', async (t) => {

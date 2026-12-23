@@ -26,6 +26,10 @@ function sessionSecret() {
   return typeof value === 'string' && value.length >= 32 ? value : null;
 }
 
+function demoLoginEnabled() {
+  return process.env.ENABLE_DEMO_LOGIN === 'true';
+}
+
 function sign(payload, secret) {
   return createHmac('sha256', secret).update(payload).digest('base64url');
 }
@@ -97,10 +101,16 @@ export default async function handler(request) {
   if (request.method === 'GET') {
     if (!isSameOrigin(request, false)) return jsonResponse(403, { code: 'ORIGIN_DENIED' });
     const session = readDemoSession(request);
-    if (!session) return jsonResponse(401, { code: 'DEMO_SESSION_REQUIRED' });
+    if (!session) {
+      return jsonResponse(401, {
+        code: 'DEMO_SESSION_REQUIRED',
+        demoLoginEnabled: demoLoginEnabled(),
+      });
+    }
     return jsonResponse(200, {
       session: { email: session.email, isDemo: true },
       csrfToken: session.csrf,
+      demoLoginEnabled: demoLoginEnabled(),
     });
   }
 
@@ -126,7 +136,11 @@ export default async function handler(request) {
     return jsonResponse(200, { status: 'ok' }, { 'Set-Cookie': setCookie('', 0) });
   }
 
-  if (body?.action !== 'login') return jsonResponse(400, { code: 'INVALID_ACTION' });
+  const isInstantDemo = body?.action === 'demo';
+  if (!isInstantDemo && body?.action !== 'login') return jsonResponse(400, { code: 'INVALID_ACTION' });
+  if (isInstantDemo && !demoLoginEnabled()) {
+    return jsonResponse(403, { code: 'DEMO_LOGIN_DISABLED' });
+  }
 
   const email = process.env.DEMO_ACCESS_EMAIL?.trim().toLowerCase();
   const password = process.env.DEMO_ACCESS_PASSWORD;
@@ -135,15 +149,17 @@ export default async function handler(request) {
     return jsonResponse(503, { code: 'DEMO_AUTH_NOT_CONFIGURED' });
   }
 
-  const suppliedEmail = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
-  const suppliedPassword = typeof body.password === 'string' ? body.password : '';
-  if (
-    suppliedEmail.length > 320 ||
-    suppliedPassword.length > 1024 ||
-    !safeEqual(suppliedEmail, email) ||
-    !safeEqual(suppliedPassword, password)
-  ) {
-    return jsonResponse(401, { code: 'INVALID_DEMO_CREDENTIALS' });
+  if (!isInstantDemo) {
+    const suppliedEmail = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+    const suppliedPassword = typeof body.password === 'string' ? body.password : '';
+    if (
+      suppliedEmail.length > 320 ||
+      suppliedPassword.length > 1024 ||
+      !safeEqual(suppliedEmail, email) ||
+      !safeEqual(suppliedPassword, password)
+    ) {
+      return jsonResponse(401, { code: 'INVALID_DEMO_CREDENTIALS' });
+    }
   }
 
   const { cookie, session } = makeSession(email, secret);
@@ -152,6 +168,7 @@ export default async function handler(request) {
     {
       session: { email: session.email, isDemo: true },
       csrfToken: session.csrf,
+      demoLoginEnabled: demoLoginEnabled(),
     },
     { 'Set-Cookie': setCookie(cookie) },
   );

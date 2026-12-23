@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ArrowRight, Eye, EyeOff, Lock, Mail } from 'lucide-react';
+import { ArrowRight, Eye, EyeOff, Loader2, Lock, Mail } from 'lucide-react';
 import styles from '@/styles/LandingPage.module.css';
 
 export interface LoginFormProps {
@@ -7,6 +7,8 @@ export interface LoginFormProps {
   onSwitchToForgot?: () => void;
   onLogin: (email: string, password: string) => Promise<void>;
   showLocalDemo?: boolean;
+  showDemoLogin?: boolean;
+  onDemoLogin?: () => Promise<void>;
   initialError?: string | null;
 }
 
@@ -15,6 +17,8 @@ export function LoginForm({
   onSwitchToForgot,
   onLogin,
   showLocalDemo = false,
+  showDemoLogin = false,
+  onDemoLogin,
   initialError,
 }: LoginFormProps) {
   const [email, setEmail] = useState('');
@@ -56,6 +60,19 @@ export function LoginForm({
     setEmail(localEmail);
     setPassword('');
     void authenticate(localEmail, '', true);
+  };
+
+  const handleInstantDemoLogin = async () => {
+    if (!onDemoLogin || isSubmitting) return;
+    setErrorMessage(null);
+    setIsSubmitting(true);
+    try {
+      await onDemoLogin();
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Unable to start the demo session. Please retry.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -138,6 +155,18 @@ export function LoginForm({
             <ArrowRight size={18} aria-hidden="true" className={styles.buttonArrow} />
           ) : null}
         </button>
+
+        {showDemoLogin ? (
+          <button
+            type="button"
+            disabled={isSubmitting}
+            onClick={() => { void handleInstantDemoLogin(); }}
+            className={styles.demoButton}
+          >
+            {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
+            <span>{isSubmitting ? 'Starting demo…' : 'Try Demo — Instant Access'}</span>
+          </button>
+        ) : null}
 
         {showLocalDemo ? (
           <button
