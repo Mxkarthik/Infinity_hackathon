@@ -110,6 +110,8 @@ test('one-click demo access is disabled unless explicitly enabled server-side', 
 test('one-click demo session authorizes only the proxy allowlisted planning and voice routes', async (t) => {
   configureEnv(t);
   process.env.ENABLE_DEMO_LOGIN = 'true';
+  delete process.env.DEMO_ACCESS_EMAIL;
+  delete process.env.DEMO_ACCESS_PASSWORD;
   const response = await authHandler(new Request('https://demo.example.test/api/demo-auth', {
     method: 'POST',
     headers: { Origin: 'https://demo.example.test', 'Content-Type': 'application/json' },
@@ -118,7 +120,7 @@ test('one-click demo session authorizes only the proxy allowlisted planning and 
   const payload = await response.json();
   assert.equal(response.status, 200);
   assert.equal(payload.demoLoginEnabled, true);
-  assert.equal(payload.session.email, process.env.DEMO_ACCESS_EMAIL);
+  assert.equal(payload.session.email, 'guest@demo.invalid');
   assert.match(response.headers.get('set-cookie'), /HttpOnly; Secure; SameSite=Strict/);
   assert.doesNotMatch(JSON.stringify(payload), /test-password-with-sufficient-length|test-server-proxy-token/);
 
@@ -126,7 +128,11 @@ test('one-click demo session authorizes only the proxy allowlisted planning and 
   const upstreamCalls = [];
   t.after(() => { globalThis.fetch = originalFetch; });
   globalThis.fetch = async (url, init) => {
-    upstreamCalls.push({ url, authorization: init.headers.get('Authorization') });
+    upstreamCalls.push({
+      url,
+      authorization: init.headers.get('Authorization'),
+      demoSession: init.headers.get('X-VQ-Demo-Session'),
+    });
     return Response.json({ status: 'success' });
   };
 
@@ -136,6 +142,7 @@ test('one-click demo session authorizes only the proxy allowlisted planning and 
   const allowedPaths = [
     '/api/v1/strategies',
     '/api/v1/optimization/routes/live',
+    '/api/v1/demand/forecast',
     `/api/v1/strategies/${strategyId}/voice/text`,
   ];
   for (const path of allowedPaths) {
@@ -172,6 +179,39 @@ test('one-click demo session authorizes only the proxy allowlisted planning and 
   assert.equal(upstreamCalls.length, allowedPaths.length);
   assert.ok(upstreamCalls.every(({ authorization }) =>
     authorization === `Bearer ${process.env.STRATEGY_PROXY_TOKEN}`));
+  assert.ok(upstreamCalls.every(({ demoSession }) => /^[a-f0-9]{32}$/.test(demoSession)));
+});
+
+test('disabling guest login revokes previously issued guest sessions', async (t) => {
+  configureEnv(t);
+  process.env.ENABLE_DEMO_LOGIN = 'true';
+  const loginResponse = await authHandler(new Request('https://demo.example.test/api/demo-auth', {
+    method: 'POST',
+    headers: { Origin: 'https://demo.example.test', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'demo' }),
+  }));
+  const cookie = loginResponse.headers.get('set-cookie').split(';')[0];
+
+  process.env.ENABLE_DEMO_LOGIN = 'false';
+  const restored = await authHandler(new Request('https://demo.example.test/api/demo-auth', {
+    headers: { Cookie: cookie },
+  }));
+  assert.equal(restored.status, 401);
+
+  const proxyResponse = await proxyHandler(new Request(
+    'https://demo.example.test/api/demo-proxy?path=%2Fapi%2Fv1%2Foptimization%2Froutes%2Flive',
+    {
+      method: 'POST',
+      headers: {
+        Origin: 'https://demo.example.test',
+        Cookie: cookie,
+        'Content-Type': 'application/json',
+      },
+      body: '{}',
+    },
+  ));
+  assert.equal(proxyResponse.status, 401);
+  assert.equal((await proxyResponse.json()).code, 'DEMO_SESSION_REQUIRED');
 });
 
 test('hosted proxy enforces the session, CSRF, route allowlist and server-only backend credential', async (t) => {

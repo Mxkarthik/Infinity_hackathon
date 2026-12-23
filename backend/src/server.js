@@ -57,7 +57,13 @@ function createApp(deps = {}) {
   });
 
   const demand = deps.demandService || createDemandService({ records: deps.demandRecords, now: deps.now });
-  app.use("/api/v1/demand", createDemandRouter(demand));
+  const syntheticDemandRecords = deps.syntheticDemandRecords || JSON.parse(
+    fs.readFileSync(path.join(__dirname, "../data/demand/synthetic-v1.json"), "utf8"),
+  );
+  const demoDemand = deps.demoDemandService || createDemandService({ records: syntheticDemandRecords, now: deps.now });
+  app.use("/api/v1/demand", createDemandRouter(
+    demand, demoDemand, deps.strategyDemoToken, deps.strategyProxyToken,
+  ));
 
   const sessionStore = deps.sessionStore || createSessionStore();
   const idempotencyStore = deps.idempotencyStore || createIdempotencyStore();

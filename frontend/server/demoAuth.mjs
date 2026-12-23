@@ -58,7 +58,18 @@ export function readDemoSession(request) {
     ) {
       return null;
     }
-    return { email: decoded.email, csrf: decoded.csrf };
+    const isGuest = decoded.isGuest === true;
+    if (isGuest && (!demoLoginEnabled() ||
+      typeof decoded.guestSessionId !== 'string' ||
+      !/^[a-f0-9]{32}$/.test(decoded.guestSessionId))) {
+      return null;
+    }
+    return {
+      email: decoded.email,
+      csrf: decoded.csrf,
+      isGuest,
+      guestSessionId: isGuest ? decoded.guestSessionId : null,
+    };
   } catch {
     return null;
   }
@@ -79,12 +90,13 @@ function isSameOrigin(request, requireOrigin) {
   }
 }
 
-function makeSession(email, secret) {
+function makeSession(email, secret, isGuest = false) {
   const payload = Buffer.from(
     JSON.stringify({
       email,
       csrf: randomBytes(32).toString('base64url'),
       expiresAt: Date.now() + SESSION_TTL_SECONDS * 1000,
+      ...(isGuest ? { isGuest: true, guestSessionId: randomBytes(16).toString('hex') } : {}),
     }),
   ).toString('base64url');
   return {
@@ -142,10 +154,14 @@ export default async function handler(request) {
     return jsonResponse(403, { code: 'DEMO_LOGIN_DISABLED' });
   }
 
-  const email = process.env.DEMO_ACCESS_EMAIL?.trim().toLowerCase();
-  const password = process.env.DEMO_ACCESS_PASSWORD;
   const secret = sessionSecret();
-  if (!email || !password || password.length < 16 || !secret) {
+  if (!secret) {
+    return jsonResponse(503, { code: 'DEMO_AUTH_NOT_CONFIGURED' });
+  }
+
+  const email = isInstantDemo ? 'guest@demo.invalid' : process.env.DEMO_ACCESS_EMAIL?.trim().toLowerCase();
+  const password = isInstantDemo ? null : process.env.DEMO_ACCESS_PASSWORD;
+  if (!isInstantDemo && (!email || !password || password.length < 16)) {
     return jsonResponse(503, { code: 'DEMO_AUTH_NOT_CONFIGURED' });
   }
 
@@ -162,7 +178,7 @@ export default async function handler(request) {
     }
   }
 
-  const { cookie, session } = makeSession(email, secret);
+  const { cookie, session } = makeSession(email, secret, isInstantDemo);
   return jsonResponse(
     200,
     {

@@ -2,6 +2,18 @@ const express = require("express");
 const { ZodError } = require("zod");
 const { StrategyError } = require("./strategyRepository");
 const { authorizeStrategyRequest } = require("../shared/strategyAccess");
+const { createRequestBudget } = require("../shared/requestBudget");
+
+function isSyntheticEstimate(body) {
+  return body?.dataMode === "mock" &&
+    body.shipment?.sourceMode === "existing_freight" &&
+    body.shipment?.isSynthetic === true &&
+    body.demand?.isSynthetic === true &&
+    body.metadata?.isSyntheticData === true &&
+    body.metadata?.planningMode === "estimated" &&
+    Array.isArray(body.vehicleCandidates) &&
+    body.vehicleCandidates.length > 0;
+}
 
 function createStrategyRouter(
   service,
@@ -10,11 +22,27 @@ function createStrategyRouter(
   proxyToken = process.env.STRATEGY_PROXY_TOKEN,
 ) {
   const router = express.Router();
+  const guestBudget = createRequestBudget();
   router.use((req,res,next) => {
     res.set("Cache-Control","no-store");
     const access = authorizeStrategyRequest(req, { demoToken: token, proxyToken });
     if (!access.ok) return res.status(access.status).json({code:access.code});
     res.locals.owner = access.owner;
+    res.locals.isGuest = access.isGuest === true;
+    if (res.locals.isGuest && req.method === "POST") {
+      const path = req.path;
+      const scope = path.includes("/voice/") ? "voice" :
+        path.endsWith("/reevaluate") ? "reevaluate" : "simulation";
+      const limit = scope === "voice" ? 20 : 10;
+      const result = guestBudget.consume(`${access.owner}:${scope}`, limit, 60_000);
+      if (!result.allowed) {
+        res.set("Retry-After", String(result.retryAfterSeconds));
+        return res.status(429).json({code:"GUEST_REQUEST_BUDGET_EXCEEDED"});
+      }
+      if (path === "/" && !isSyntheticEstimate(req.body)) {
+        return res.status(403).json({code:"GUEST_SYNTHETIC_PLANNING_ONLY"});
+      }
+    }
     next();
   });
   if (voiceRouter) router.use("/:id/voice", voiceRouter);
@@ -36,4 +64,4 @@ function createStrategyRouter(
   return router;
 }
 
-module.exports = { createStrategyRouter };
+module.exports = { createStrategyRouter, isSyntheticEstimate };

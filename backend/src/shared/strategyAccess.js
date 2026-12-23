@@ -27,7 +27,15 @@ function authorizeStrategyRequest(req, { demoToken, proxyToken } = {}) {
     return { ok: true, owner: digest(localToken).toString("hex") };
   }
   if (hostedToken && matchesBearer(req, hostedToken)) {
-    return { ok: true, owner: digest(hostedToken).toString("hex") };
+    const guestSessionId = req.get("X-VQ-Demo-Session");
+    if (guestSessionId !== undefined && !/^[a-f0-9]{32}$/.test(guestSessionId)) {
+      return { ok: false, status: 403, code: "INVALID_DEMO_SESSION_SCOPE" };
+    }
+    return {
+      ok: true,
+      owner: digest(guestSessionId ? `${hostedToken}:${guestSessionId}` : hostedToken).toString("hex"),
+      isGuest: guestSessionId !== undefined,
+    };
   }
 
   if (!hostedToken && !isLoopback) {

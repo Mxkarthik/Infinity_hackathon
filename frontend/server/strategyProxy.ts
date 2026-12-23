@@ -45,6 +45,9 @@ export function strategyMiddleware(backendDir: string, transport = fetch): Conne
     const scoped = idPath.test(path.slice(0, base.length + 37));
     const voice = scoped && req.method === 'POST' && ['/voice/text','/voice/turn','/voice/confirm'].includes(suffix);
     const audio = voice && suffix === '/voice/turn';
+    const directVoice = (req.method === 'GET' && path === '/api/voice/health') ||
+      (req.method === 'POST' && ['/api/voice/stt','/api/voice/tts'].includes(path));
+    const directAudio = directVoice && path === '/api/voice/stt';
     const strategy = create || voice || (scoped && req.method === 'GET' && (suffix === '' || suffix === '/revisions'));
     const replay = req.method === 'GET' && path === '/api/demo/allocation';
     const tile = req.method === 'GET' && /^\/api\/v1\/traffic\/(\d{1,2})\/(\d{1,7})\/(\d{1,7})\.png(?:\?v=\d{1,12})?$/.exec(path);
@@ -54,10 +57,11 @@ export function strategyMiddleware(backendDir: string, transport = fetch): Conne
     let metrics = false;
     if (req.method === 'GET' && path.startsWith(metricsPath) && path.length < 5000 && !path.includes('#')) {
       const query = new URLSearchParams(path.slice(metricsPath.length));
-      metrics = query.size === 4 && ['originHub','destinationHub','cargoCategory','predictionDate']
-        .every(name => query.has(name));
+      const names = ['originHub','destinationHub','cargoCategory','predictionDate'];
+      metrics = query.size === names.length && names
+        .every(name => query.getAll(name).length === 1 && Boolean(query.get(name)?.trim()));
     }
-    if (!handshake && !strategy && !planning && !metrics && !replay && !tile) {
+    if (!handshake && !strategy && !planning && !metrics && !directVoice && !replay && !tile) {
       return send(404,{code:'PATH_NOT_ALLOWED'});
     }
     const now = Date.now();
@@ -120,7 +124,8 @@ export function strategyMiddleware(backendDir: string, transport = fetch): Conne
         return send(503, {code:'REPLAY_UNAVAILABLE'});
       }
     }
-    if ((planning || (voice && !audio)) && !/^application\/json(?:;|$)/i.test(req.headers['content-type'] ?? '')) {
+    if ((planning || (voice && !audio) || (directVoice && !directAudio)) &&
+        !/^application\/json(?:;|$)/i.test(req.headers['content-type'] ?? '')) {
       return send(400, {code:'JSON_REQUIRED'});
     }
     const key = req.headers['idempotency-key'];
@@ -136,27 +141,27 @@ export function strategyMiddleware(backendDir: string, transport = fetch): Conne
     if (!token || token.length < 32) return send(503,{code:'STRATEGY_NOT_CONFIGURED'});
     try {
       const headers: Record<string,string> = { Accept:'application/json' };
-      if (strategy || path === '/api/v1/optimization/routes/live' || path === '/api/v1/optimization/routes/traffic') headers.Authorization = 'Bearer ' + token;
+      if (strategy || planning || metrics || directVoice) headers.Authorization = 'Bearer ' + token;
       let body: string | Uint8Array<ArrayBuffer> | undefined;
-      if (create || planning || voice) {
+      if (create || planning || voice || (directVoice && req.method === 'POST')) {
         const type = req.headers['content-type'] ?? '';
-        if (audio && !/^multipart\/form-data;\s*boundary=(?:"[^"]+"|[\w.-]+)$/i.test(type)) {
+        if ((audio || directAudio) && !/^multipart\/form-data;\s*boundary=(?:"[^"]+"|[\w.-]+)$/i.test(type)) {
           return send(400,{code:'MULTIPART_REQUIRED'});
         }
-        headers['Content-Type'] = audio ? type : 'application/json';
+        headers['Content-Type'] = audio || directAudio ? type : 'application/json';
         if (create) headers['Idempotency-Key'] = String(key);
         let size = 0;
         const chunks: Buffer[] = [];
         for await (const chunk of req) {
           size += chunk.length;
-          if (size > (audio ? 11 * 1024 * 1024 : 1048576)) return send(413,{code:'PAYLOAD_TOO_LARGE'});
+          if (size > (audio || directAudio ? 4 * 1024 * 1024 : 1048576)) return send(413,{code:'PAYLOAD_TOO_LARGE'});
           chunks.push(chunk);
         }
-        body = audio ? new Uint8Array(Buffer.concat(chunks)) : Buffer.concat(chunks).toString('utf8');
+        body = audio || directAudio ? new Uint8Array(Buffer.concat(chunks)) : Buffer.concat(chunks).toString('utf8');
       }
       // No incoming authorization, cookies, redirects, arbitrary query fields or client-specified destinations.
       const upstream = await transport('http://127.0.0.1:4000'+path, {
-        method:req.method, headers, body, redirect:'manual', signal:AbortSignal.timeout(voice ? 90000 : 30000),
+        method:req.method, headers, body, redirect:'manual', signal:AbortSignal.timeout(voice || directVoice ? 90000 : 30000),
       });
       if (upstream.status >= 300 && upstream.status < 400) return send(502,{code:'UNEXPECTED_REDIRECT'});
       const payload = await upstream.text();

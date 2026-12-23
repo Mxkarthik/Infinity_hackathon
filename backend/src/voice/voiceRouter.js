@@ -9,6 +9,7 @@ const {
   computeFingerprint,
   sha256Buffer,
 } = require("./idempotencyStore");
+const { createRequestBudget } = require("../shared/requestBudget");
 
 const MAX_IDEMPOTENCY_KEY_LEN = 128;
 
@@ -65,6 +66,14 @@ function createVoiceRouter({ orchestrator, sessionStore, nluService, routingEngi
   const router = express.Router();
 
   const upload = createAudioUpload();
+  const providerBudget = createRequestBudget({ maxKeys: 2 });
+  function enforceProviderBudget(scope, limit, res) {
+    const result = providerBudget.consume(scope, limit, 60_000);
+    if (result.allowed) return true;
+    res.set("Retry-After", String(result.retryAfterSeconds));
+    res.status(429).json({ status: "error", code: "VOICE_PROVIDER_RATE_LIMITED" });
+    return false;
+  }
 
   router.get("/health", (_req, res) => {
     res.json({
@@ -85,7 +94,10 @@ function createVoiceRouter({ orchestrator, sessionStore, nluService, routingEngi
   });
 
   // Direct Sarvam STT (bypasses NLU, Gemini, and routing engine completely)
-  router.post("/stt", upload.single("audio"), async (req, res, next) => {
+  router.post("/stt", (req, res, next) => {
+    if (!enforceProviderBudget("stt", 12, res)) return;
+    next();
+  }, upload.single("audio"), async (req, res, next) => {
     try {
       if (!req.file) {
         return res.status(400).json({
@@ -119,7 +131,10 @@ function createVoiceRouter({ orchestrator, sessionStore, nluService, routingEngi
   });
 
   // Direct Sarvam TTS (bypasses NLU, Gemini, and routing engine completely)
-  router.post("/tts", async (req, res, next) => {
+  router.post("/tts", (req, res, next) => {
+    if (!enforceProviderBudget("tts", 20, res)) return;
+    next();
+  }, async (req, res, next) => {
     try {
       const text = typeof req.body?.text === "string" ? req.body.text.trim() : "";
       if (!text) {

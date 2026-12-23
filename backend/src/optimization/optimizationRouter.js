@@ -6,6 +6,7 @@ const { PreviewSchema } = require("../routing/schemas");
 const { ProviderError } = require("../routing/tomtomClient");
 const { invalidRequest, internalError } = require("../shared/errors");
 const { authorizeStrategyRequest } = require("../shared/strategyAccess");
+const { createRequestBudget } = require("../shared/requestBudget");
 
 const Batch = z.strictObject({ requests: z.array(Single).min(1).max(MAX_SHIPMENTS) })
   .refine(({ requests }) => new Set(requests.map(r => r.shipment.shipmentId)).size === requests.length,
@@ -17,6 +18,16 @@ function createOptimizationRouter(
   proxyToken = process.env.STRATEGY_PROXY_TOKEN,
 ) {
   const router = express.Router();
+  const guestBudget = createRequestBudget();
+
+  function enforceGuestBudget(access, scope, limit, res) {
+    if (!access.isGuest) return true;
+    const result = guestBudget.consume(`${access.owner}:${scope}`, limit, 60_000);
+    if (result.allowed) return true;
+    res.set("Retry-After", String(result.retryAfterSeconds));
+    res.status(429).json({ code: "GUEST_PROVIDER_BUDGET_EXCEEDED" });
+    return false;
+  }
 
   const point = z.strictObject({latitude:z.number().min(-90).max(90),longitude:z.number().min(-180).max(180)});
   router.post("/routes/live", async (req,res) => {
@@ -26,15 +37,17 @@ function createOptimizationRouter(
     if (!parsed.success) return invalidRequest(res,parsed.error.issues);
     const access = authorizeStrategyRequest(req, { demoToken: token, proxyToken });
     if (!access.ok) return res.status(access.status).json({code:access.code});
+    if (!enforceGuestBudget(access, "tomtom-route", 8, res)) return;
     return res.json({routes:await service.previewLive(parsed.data)});
   });
 
   router.post("/routes/traffic", async (req,res)=>{
     res.set("Cache-Control","no-store");
-    const access = authorizeStrategyRequest(req, { demoToken: token, proxyToken });
-    if (!access.ok) return res.status(access.status).json({code:access.code});
     const parsed=z.strictObject({routeId:z.string().regex(/^tt-[a-f0-9]{64}$/)}).safeParse(req.body);
     if(!parsed.success)return invalidRequest(res,parsed.error.issues);
+    const access = authorizeStrategyRequest(req, { demoToken: token, proxyToken });
+    if (!access.ok) return res.status(access.status).json({code:access.code});
+    if (!enforceGuestBudget(access, "tomtom-traffic", 24, res)) return;
     return res.json(await service.refreshTraffic(parsed.data.routeId));
   });
 

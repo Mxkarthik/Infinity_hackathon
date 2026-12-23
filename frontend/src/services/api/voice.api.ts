@@ -1,4 +1,5 @@
 import { envConfig } from '@/config';
+import { localRequest, StrategyTransportError } from './strategy.api';
 import type {
   VoiceApiErrorCode,
   VoiceAudioPayload,
@@ -184,6 +185,7 @@ async function fetchWithTimeout(
   init: RequestInit,
   timeoutMs: number,
   callerSignal?: AbortSignal,
+  proxyPath?: string,
 ): Promise<Response> {
   if (callerSignal?.aborted) {
     throw new VoiceApiClientError({
@@ -205,10 +207,36 @@ async function fetchWithTimeout(
   callerSignal?.addEventListener('abort', onCallerAbort, { once: true });
 
   try {
-    return await fetch(url, { ...init, signal: controller.signal });
+    if (!proxyPath) return await fetch(url, { ...init, signal: controller.signal });
+    const payload = await localRequest(proxyPath, init.body ?? undefined, undefined, controller.signal);
+    return Response.json(payload);
   } catch (error) {
     if (error instanceof VoiceApiClientError) {
       throw error;
+    }
+    if (error instanceof StrategyTransportError) {
+      if (timedOut) {
+        throw new VoiceApiClientError({
+          code: 'TIMEOUT',
+          retryable: true,
+          message: 'Voice backend did not respond in time. Please try again.',
+        });
+      }
+      if (callerSignal?.aborted) {
+        throw new VoiceApiClientError({
+          code: 'ABORTED',
+          retryable: false,
+          message: 'Voice request was cancelled.',
+        });
+      }
+      if (error.status === 0) {
+        throw new VoiceApiClientError({
+          code: 'NETWORK_ERROR',
+          retryable: true,
+          message: 'Could not reach the voice backend. Verify the server is running and retry.',
+        });
+      }
+      throw mapHttpError(error.status, error.code, error.message);
     }
     if (timedOut) {
       throw new VoiceApiClientError({
@@ -385,12 +413,14 @@ export async function fetchVoiceHealth(options?: {
   signal?: AbortSignal;
   timeoutMs?: number;
 }): Promise<VoiceHealthResponse> {
-  const url = `${normalizeBaseUrl(options?.baseUrl)}${VOICE_HEALTH_PATH}`;
+  const useSessionProxy = !options?.baseUrl?.trim();
+  const url = useSessionProxy ? VOICE_HEALTH_PATH : `${normalizeBaseUrl(options?.baseUrl)}${VOICE_HEALTH_PATH}`;
   const response = await fetchWithTimeout(
     url,
     { method: 'GET', headers: { Accept: 'application/json' } },
     options?.timeoutMs ?? DEFAULT_HEALTH_TIMEOUT_MS,
     options?.signal,
+    useSessionProxy ? VOICE_HEALTH_PATH : undefined,
   );
   const payload = await parseJsonOrThrow(response);
   return validateVoiceHealthResponse(payload);
@@ -432,7 +462,8 @@ export async function transcribeVoiceAudio(
   formData.append('languageHint', languageCode);
   formData.append('mode', params.mode ?? 'codemix');
 
-  const url = `${normalizeBaseUrl(params.baseUrl)}${VOICE_STT_PATH}`;
+  const useSessionProxy = !params.baseUrl?.trim();
+  const url = useSessionProxy ? VOICE_STT_PATH : `${normalizeBaseUrl(params.baseUrl)}${VOICE_STT_PATH}`;
   const response = await fetchWithTimeout(
     url,
     {
@@ -441,6 +472,7 @@ export async function transcribeVoiceAudio(
     },
     params.timeoutMs ?? DEFAULT_STT_TIMEOUT_MS,
     params.signal,
+    useSessionProxy ? VOICE_STT_PATH : undefined,
   );
   const payload = await parseJsonOrThrow(response);
   return validateVoiceSttResponse(payload);
@@ -486,7 +518,8 @@ export async function synthesizeVoiceSpeech(
   if (params.sampleRate) body.sampleRate = params.sampleRate;
   if (params.speaker) body.speaker = params.speaker;
 
-  const url = `${normalizeBaseUrl(params.baseUrl)}${VOICE_TTS_PATH}`;
+  const useSessionProxy = !params.baseUrl?.trim();
+  const url = useSessionProxy ? VOICE_TTS_PATH : `${normalizeBaseUrl(params.baseUrl)}${VOICE_TTS_PATH}`;
   const response = await fetchWithTimeout(
     url,
     {
@@ -499,12 +532,12 @@ export async function synthesizeVoiceSpeech(
     },
     params.timeoutMs ?? DEFAULT_TTS_TIMEOUT_MS,
     params.signal,
+    useSessionProxy ? VOICE_TTS_PATH : undefined,
   );
   const payload = await parseJsonOrThrow(response);
   return validateVoiceTtsResponse(payload);
 }
 
-import { localRequest } from './strategy.api';
 import type { StrategyTurn } from '@/types/strategy.types';
 
 export function strategyTurn(id:string, sessionId:string, respondWithAudio:boolean,

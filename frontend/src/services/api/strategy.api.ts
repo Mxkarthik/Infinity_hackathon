@@ -27,12 +27,13 @@ export class StrategyTransportError extends Error {
 async function send(path: string, options: RequestInit) {
   let res: Response;
   try {
+    const timeout = AbortSignal.timeout(
+      path.includes('/voice/') || path.startsWith('/api/demo-proxy') ? 55_000 : 35_000,
+    );
     res = await fetch(path, {
       ...options,
       redirect: 'error',
-      signal: AbortSignal.timeout(
-        path.includes('/voice/') || path.startsWith('/api/demo-proxy') ? 55_000 : 35_000,
-      ),
+      signal: options.signal ? AbortSignal.any([options.signal, timeout]) : timeout,
     });
   } catch {
     throw new StrategyTransportError('Connection failed. Check the backend connection and retry.', 0);
@@ -61,7 +62,7 @@ async function send(path: string, options: RequestInit) {
 }
 
 let sessionRequest: Promise<{csrf:string}> | undefined;
-export async function localRequest(path: string, body?: unknown, key?: string) {
+export async function localRequest(path: string, body?: unknown, key?: string, signal?: AbortSignal) {
   const method = body === undefined ? 'GET' : 'POST';
 
   if (import.meta.env.DEV) {
@@ -69,6 +70,7 @@ export async function localRequest(path: string, body?: unknown, key?: string) {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'X-VQ-Session': 'local' },
+      signal,
     }).finally(() => { sessionRequest = undefined; });
     const session = await sessionRequest;
     if (typeof session?.csrf !== 'string') throw new StrategyTransportError('Invalid local demo session.', 403);
@@ -80,6 +82,7 @@ export async function localRequest(path: string, body?: unknown, key?: string) {
       credentials: 'same-origin',
       headers,
       body: body instanceof FormData ? body : body === undefined ? undefined : JSON.stringify(body),
+      signal,
     });
   }
 
@@ -90,6 +93,8 @@ export async function localRequest(path: string, body?: unknown, key?: string) {
   const protectedPath =
     path.startsWith('/api/v1/strategies/') ||
     path === '/api/v1/strategies' ||
+    path.startsWith('/api/v1/demand/') ||
+    path.startsWith('/api/voice/') ||
     path === '/api/v1/optimization/routes/live' ||
     path === '/api/v1/optimization/routes/traffic';
   if (!protectedPath) {
@@ -101,8 +106,8 @@ export async function localRequest(path: string, body?: unknown, key?: string) {
     });
   }
 
-  if (body instanceof FormData) {
-    throw new StrategyTransportError('Hosted strategy voice requests must use text after direct STT.', 413);
+  if (body instanceof FormData && path !== '/api/voice/stt') {
+    throw new StrategyTransportError('Only voice transcription accepts multipart uploads.', 415);
   }
 
   const authState = useAuthStore.getState();
@@ -112,19 +117,24 @@ export async function localRequest(path: string, body?: unknown, key?: string) {
     await restoreSession();
     ({ csrfToken, isAuthenticated } = useAuthStore.getState());
   }
+  if (!isAuthenticated && useAuthStore.getState().demoLoginEnabled) {
+    await useAuthStore.getState().loginDemoInstant();
+    ({ csrfToken, isAuthenticated } = useAuthStore.getState());
+  }
   if (!isAuthenticated || !csrfToken) {
     throw new StrategyTransportError('Sign in to the hosted demo before using strategy and live routing.', 401);
   }
 
   const headers: Record<string, string> = { 'X-CSRF-Token': csrfToken };
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (body !== undefined && !(body instanceof FormData)) headers['Content-Type'] = 'application/json';
   if (key) headers['Idempotency-Key'] = key;
   const proxyUrl = `/api/demo-proxy?path=${encodeURIComponent(path)}`;
   const options: RequestInit = {
     method,
     credentials: 'same-origin',
     headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: body instanceof FormData ? body : body === undefined ? undefined : JSON.stringify(body),
+    signal,
   };
   try {
     return await send(proxyUrl, options);

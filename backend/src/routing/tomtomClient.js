@@ -1,3 +1,5 @@
+const { createRequestBudget } = require("../shared/requestBudget");
+
 class ProviderError extends Error {
   constructor(code, status = 502, retryAfter) {
     super(code);
@@ -11,12 +13,15 @@ function createTomTomClient({
   apiKey = process.env.TOMTOM_API_KEY?.trim(),
   timeoutMs = Number(process.env.TOMTOM_TIMEOUT_MS || 8000),
   concurrency = Number(process.env.TOMTOM_MAX_CONCURRENCY || 3),
+  maxRequestsPerMinute = Number(process.env.TOMTOM_MAX_REQUESTS_PER_MINUTE || 48),
   fetchImpl = global.fetch, now = Date.now,
 } = {}) {
   if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 16 ||
-      !Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60000) {
+      !Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60000 ||
+      !Number.isInteger(maxRequestsPerMinute) || maxRequestsPerMinute < 1 || maxRequestsPerMinute > 60) {
     throw new RangeError("Invalid routing timeout or concurrency");
   }
+  const providerBudget = createRequestBudget({ now });
   const pending = new Map();
   const queue = [];
   let active = 0;
@@ -71,6 +76,10 @@ function createTomTomClient({
     if (!apiKey) throw new ProviderError("TOMTOM_NOT_CONFIGURED", 503);
     if (pending.has(path)) return pending.get(path);
     if (queue.length >= 40) throw new ProviderError("ROUTING_BUSY", 503);
+    const budget = providerBudget.consume("tomtom", maxRequestsPerMinute, 60_000);
+    if (!budget.allowed) {
+      throw new ProviderError("TOMTOM_RATE_LIMIT", 429, String(budget.retryAfterSeconds));
+    }
     const task = new Promise(resolve => {
       const start = () => { active++; resolve(fetchJson(path)); };
       if (active < concurrency) start();

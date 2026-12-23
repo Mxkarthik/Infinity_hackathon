@@ -127,18 +127,40 @@ test("planning scenario preserves confirmed weight and accounts for secured spot
 });
 
 test("forecast and metrics HTTP contracts, validation and unknown lane", async t => {
-  const server = createApp({demandRecords:demo,now}).listen(0,"127.0.0.1");
+  const proxyToken = "hosted-proxy-token-that-is-long-enough-for-demand-tests";
+  const privateRows = demo.map(row => ({...row, source:"private-test", isSynthetic:false}));
+  const server = createApp({
+    demandRecords:privateRows, syntheticDemandRecords:demo, strategyProxyToken:proxyToken, now,
+  }).listen(0,"127.0.0.1");
   t.after(() => server.close());
   await once(server,"listening");
   const base = "http://127.0.0.1:"+server.address().port+"/api/v1/demand";
-  const post = body => fetch(base+"/forecast",{method:"POST",headers:{"Content-Type":"application/json"},
+  const headers = {
+    Authorization:"Bearer "+proxyToken,
+    "X-VQ-Demo-Session":"a".repeat(32),
+    "Content-Type":"application/json",
+  };
+  const post = body => fetch(base+"/forecast",{method:"POST",headers,
     body:JSON.stringify(body)});
-  const r = await (await post(query)).json();
+  const unauthorized = await fetch(base+"/forecast",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify(query)});
+  assert.equal(unauthorized.status,401);
+  const response = await post(query);
+  const r = await response.json();
   assert.equal(r.status,"success");
-  const metrics = await (await fetch(base+"/model/metrics?"+new URLSearchParams(query))).json();
+  assert.deepEqual(r.provenance.sources,["synthetic-demo-v1"]);
+  const internal = await (await fetch(base+"/forecast",{
+    method:"POST",
+    headers:{"Authorization":"Bearer "+proxyToken,"Content-Type":"application/json"},
+    body:JSON.stringify(query),
+  })).json();
+  assert.deepEqual(internal.provenance.sources,["private-test"]);
+  const metrics = await (await fetch(base+"/model/metrics?"+new URLSearchParams(query),{
+    headers:{"Authorization":"Bearer "+proxyToken,"X-VQ-Demo-Session":"a".repeat(32)},
+  })).json();
   assert.deepEqual(metrics.performance,r.performance);
   assert.equal(metrics.predictedDemandKg,undefined);
-  assert.equal((await fetch(base+"/model/metrics")).status,400);
+  assert.equal((await fetch(base+"/model/metrics")).status,401);
   for (const invalid of [{predictionDate:"2025-02-29"},{confirmedCargoKg:-1},{actualDemandKg:50}]) {
     assert.equal((await post({...query,...invalid})).status,400);
   }
