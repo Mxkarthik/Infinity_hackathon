@@ -35,6 +35,24 @@ function forecastReply(f, returning, today) {
     returning ? "This does not estimate return booking probability." : "This is not confirmed cargo."].join(" ");
 }
 
+function projectKnowledge() {
+  return [
+    "VahaniQ is a freight-planning application for route and fleet comparison, trip cost and contribution estimates, demand forecasting, and voice interaction.",
+    "The backend integrates TomTom routing/traffic, Groq intent interpretation, and Sarvam speech services. Planning can use verified operational records or clearly labeled synthetic estimated-planning inputs.",
+    "Estimated planning is not verified financial advice, an operational commitment, or dispatch authorization. Actual dispatch requires operational verification.",
+    "The assistant must not claim unverified business outcomes, provider availability, or live evidence.",
+  ].join(" ");
+}
+
+function answerQuestionFallback(text) {
+  const greeting = /^(hi|hello|hey|good morning|good afternoon|good evening)\b/i.test(text.trim());
+  if (greeting) return "Hello! I’m the VahaniQ Fleet Assistant. I can explain the current plan, route, costs, fleet fit, emissions, or project features.";
+  if (/\b(?:vahaniq|project|feature|architecture|data source|assumption|limitation|what can you do|what do you do)\b/i.test(text)) {
+    return projectKnowledge();
+  }
+  return "I can help with general logistics questions or explain the current VahaniQ plan. I don’t have enough verified context to answer that confidently.";
+}
+
 function explain(row, action) {
   const r = row.result;
   const c = r.recommendedStrategy;
@@ -51,6 +69,9 @@ function explain(row, action) {
     }
     return "No matching rejection was recorded. Please check the vehicle ID.";
   }
+  if (action.intent === "project_question" || action.intent === "general_conversation") {
+    return answerQuestionFallback(action.text ?? "");
+  }
   if (!c) return [r.statusMessage,failures].join(" ");
   const breakdown = c.costBreakdown;
   function expense(name) {
@@ -66,8 +87,60 @@ function explain(row, action) {
       (c.tripEstimate ? ". This is the most profitable feasible option in this estimate and includes modeled round-trip costs and expected return revenue, not verified net business profit or dispatch authorization. " +
         (r.decisionExplanation?.supportingInsights.find(text=>text.startsWith("Lowest estimated direct emissions:")) ?? "") :
         ". This excludes committed costs and is not net business profit.");
+    case "financial_analysis": return "Estimated freight revenue is ₹" + c.freightRevenueInr +
+      ", modeled expenditure is ₹" + c.modeledExpenditureInr + ", and estimated contribution is ₹" +
+      c.estimatedContributionInr + " (" + c.contributionMarginPercent + "% margin). Cost components: fuel " +
+      expense("fuel") + ", toll " + expense("toll") + ", driver " + expense("driver") +
+      ", handling " + expense("handling") + ", maintenance " + expense("maintenance") +
+      ", lease " + expense("lease") + ", spot hire " + expense("spotQuotation") +
+      ", traffic fuel " + expense("trafficFuel") + ". These components are included in, not added to, modeled expenditure. " +
+      (c.tripEstimate ? "This demo estimate includes modeled trip costs; it is not verified net profit or dispatch authorization." :
+        "This uses available incremental costs and may exclude committed expenses.");
     case "route": return c.distanceKm + " km with an estimated travel time of " + c.travelDurationMinutes + " minutes. " +
       (r.decisionExplanation?.supportingInsights ?? []).join(" ");
+    case "simulation_explanation": case "recommendation":
+      return [c.vehicleId + " is the recommended feasible option.",r.statusMessage,
+        ...(r.decisionExplanation?.supportingInsights ?? []),r.decisionExplanation?.methodologyNote].filter(Boolean).join(" ");
+    case "traffic_analysis": {
+      const delay = c.trafficDelayMinutes;
+      const fuel = c.tripEstimate?.trafficFuelLitres;
+      if (delay == null) return "Traffic delay was not returned for the selected route, so its incremental traffic cost cannot be estimated.";
+      return "The selected route has " + delay + " minutes of reported traffic delay." +
+        (fuel == null ? " No defensible incremental traffic-fuel estimate is available." :
+          " The planning model estimates " + fuel + " L of traffic-related fuel, costing " + expense("trafficFuel") + ".") +
+        " This does not imply live traffic beyond the route provider's returned data.";
+    }
+    case "fleet_utilization": {
+      const cargo = row.request.shipment.confirmedCargoKg;
+      if (/\bcompare\b/i.test(action.text ?? "") && /\bleased\b/i.test(action.text ?? "") &&
+          /\bspot\b/i.test(action.text ?? "")) {
+        const options = [c,...r.alternatives].filter(v=>v.ownershipType === "leased" || v.ownershipType === "spot");
+        const leased = options.filter(v=>v.ownershipType === "leased");
+        const spot = options.filter(v=>v.ownershipType === "spot");
+        const describe = (label,rows) => rows.length
+          ? label + ": " + rows.map(v=>v.vehicleId+" ("+v.capacityUtilizationPercent+"% payload utilization, estimated cost ₹"+
+            v.modeledExpenditureInr+(v.tripEstimate?", estimated contribution ₹"+v.estimatedContributionInr:"")+")").join("; ")
+          : label + ": no feasible candidate in this simulation";
+        return describe("Leased",leased)+". "+describe("Spot",spot)+
+          ". These are planning options, not operational assignments.";
+      }
+      return "Selected vehicle " + c.vehicleId + " has " + c.vehicleCapacityKg + " kg payload capacity for " +
+        cargo + " kg of cargo (" + c.capacityUtilizationPercent + "% utilization), using the " +
+        String(c.ownershipType ?? "unspecified").replaceAll("_"," ") + " strategy. " +
+        (c.isSyntheticMetrics ? "This vehicle record is synthetic; it is not an operational assignment." :
+          "This selection is not an operational assignment.");
+    }
+    case "environmental_impact": {
+      const candidates = [c,...r.alternatives].filter(v=>Number.isFinite(v.estimatedCo2Kg));
+      if (!Number.isFinite(c.estimatedCo2Kg)) return "A direct CO₂ estimate is unavailable for the selected route.";
+      const lowest = candidates.reduce((best,v)=>!best || v.estimatedCo2Kg<best.estimatedCo2Kg?v:best,null);
+      const comparison = candidates.length > 1
+        ? " The lowest-emission available option is " + lowest.vehicleId + " (" + lowest.routeId + ") at " + lowest.estimatedCo2Kg +
+          " kg CO₂, compared with " + c.vehicleId + " at " + c.estimatedCo2Kg + " kg."
+        : " No other route with an emissions estimate is available for comparison.";
+      return "Estimated direct outbound emissions for " + c.vehicleId + " are " + c.estimatedCo2Kg +
+        " kg CO₂." + comparison + " These are planning estimates, not measured emissions.";
+    }
     case "check_duration": return "The selected plan takes " + c.completionDurationMinutes +
       " minutes including handling. It " + (c.completionDurationMinutes <= action.minutes ? "meets" : "exceeds") +
       " the requested " + action.minutes + " minutes. Other routes were not recalculated.";
@@ -83,4 +156,4 @@ function explain(row, action) {
   }
 }
 
-module.exports = { proposal, explain, forecastReply };
+module.exports = { proposal, explain, forecastReply, projectKnowledge, answerQuestionFallback };

@@ -18,6 +18,8 @@ const productionVite = await createServer({configFile:false,mode:'production',
   server:{middlewareMode:true,hmr:false},appType:'custom'});
 const {localRequest:productionRequest} =
   await productionVite.ssrLoadModule('/src/services/api/strategy.api.ts');
+const {strategyTurn:productionStrategyTurn} =
+  await productionVite.ssrLoadModule('/src/services/api/voice.api.ts');
 const {useAuthStore:productionAuthStore} =
   await productionVite.ssrLoadModule('/src/stores/auth.store.ts');
 if(originalNodeEnv===undefined)delete process.env.NODE_ENV;
@@ -120,6 +122,36 @@ test('expired hosted session signs in once and retries the protected request wit
 });
 
 import {voicePhase,voiceBusy,pendingDecision} from '../src/features/voice-agent/utils/strategyVoice.ts';
+
+test('strategy voice transcribes first, exposes processing transition, then sends transcript with confirmation context',async t=>{
+  const originalFetch=global.fetch;
+  const originalState=productionAuthStore.getState();
+  t.after(()=>{global.fetch=originalFetch;productionAuthStore.setState(originalState);});
+  productionAuthStore.setState({csrfToken:'csrf-test-token',isAuthenticated:true,demoLoginEnabled:true});
+  const calls=[];
+  global.fetch=async(path,options)=>{
+    calls.push({path,options});
+    const target=new URL(path,'http://localhost').searchParams.get('path');
+    if(target==='/api/voice/stt') {
+      return Response.json({status:'ok',transcript:'Explain my trip profit',languageCode:'en-IN',requestId:'stt-1'});
+    }
+    return Response.json({strategyId:'strategy-1'});
+  };
+  let processing=false;
+  const reply=await productionStrategyTurn('strategy-1','session-1',false,
+    new Blob(['recording'],{type:'audio/webm'}),'confirmation-1',()=>{processing=true;});
+  assert.deepEqual(reply,{strategyId:'strategy-1'});
+  assert.equal(calls.length,2);
+  assert.equal(new URL(calls[0].path,'http://localhost').searchParams.get('path'),'/api/voice/stt');
+  assert.equal(calls[0].options.headers['X-CSRF-Token'],'csrf-test-token');
+  assert.equal(processing,true);
+  assert.equal(new URL(calls[1].path,'http://localhost').searchParams.get('path'),
+    '/api/v1/strategies/strategy-1/voice/text');
+  assert.deepEqual(JSON.parse(calls[1].options.body),{
+    sessionId:'session-1',respondWithAudio:false,confirmationId:'confirmation-1',
+    languageHint:'en-IN',text:'Explain my trip profit',
+  });
+});
 
 test('server proposal releases connecting controls and locks duplicate decisions',()=>{
   const confirmation={required:true,confirmationId:'server-id',expectedRevision:1,

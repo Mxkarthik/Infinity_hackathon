@@ -215,6 +215,10 @@ try {
     assert.equal(canTransitionVoiceState('ready', 'requesting_permission'), true);
     assert.equal(canTransitionVoiceState('requesting_permission', 'listening'), true);
     assert.equal(canTransitionVoiceState('listening', 'processing'), true);
+    assert.equal(canTransitionVoiceState('listening', 'transcribing'), true);
+    assert.equal(canTransitionVoiceState('transcribing', 'processing'), true);
+    assert.equal(canTransitionVoiceState('transcribing', 'speaking'), false);
+    assert.equal(canTransitionVoiceState('error', 'transcribing'), true);
     assert.equal(canTransitionVoiceState('processing', 'speaking'), true);
     assert.equal(canTransitionVoiceState('speaking', 'ready'), true);
 

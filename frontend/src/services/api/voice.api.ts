@@ -541,32 +541,27 @@ export async function synthesizeVoiceSpeech(
 import type { StrategyTurn } from '@/types/strategy.types';
 
 export function strategyTurn(id:string, sessionId:string, respondWithAudio:boolean,
-  input:string | Blob | {decision:'confirm'|'cancel'}, confirmationId?:string):Promise<StrategyTurn> {
+  input:string | Blob | {decision:'confirm'|'cancel'}, confirmationId?:string,
+  afterTranscription?:()=>void):Promise<StrategyTurn> {
   const path = '/api/v1/strategies/'+encodeURIComponent(id)+'/voice/';
   const context = {sessionId,respondWithAudio,confirmationId};
   if (input instanceof Blob) {
-    if (!import.meta.env.DEV) {
-      return transcribeVoiceAudio({ audioBlob: input, mode: 'codemix' }).then((transcription) => {
-        const languageHint =
-          transcription.languageCode === 'en-IN' ||
-          transcription.languageCode === 'hi-IN' ||
-          transcription.languageCode === 'te-IN'
-            ? transcription.languageCode
-            : 'unknown';
-        return localRequest(path+'text',{
-          sessionId,
-          respondWithAudio,
-          languageHint,
-          text:transcription.transcript,
-        });
+    return transcribeVoiceAudio({ audioBlob: input, mode: 'codemix' }).then((transcription) => {
+      afterTranscription?.();
+      const languageHint =
+        transcription.languageCode === 'en-IN' ||
+        transcription.languageCode === 'hi-IN' ||
+        transcription.languageCode === 'te-IN'
+          ? transcription.languageCode
+          : 'unknown';
+      return localRequest(path+'text',{
+        sessionId,
+        respondWithAudio,
+        confirmationId,
+        languageHint,
+        text:transcription.transcript,
       });
-    }
-    const form = new FormData();
-    form.append('sessionId',sessionId);
-    form.append('respondWithAudio',String(respondWithAudio));
-    if (confirmationId) form.append('confirmationId',confirmationId);
-    form.append('audio',input,'recording.'+(input.type.split(';')[0]?.split('/')[1] || 'webm'));
-    return localRequest(path+'turn',form);
+    });
   }
   return typeof input === 'string' ? localRequest(path+'text',{...context,text:input})
     : localRequest(path+'confirm',{...context,...input});

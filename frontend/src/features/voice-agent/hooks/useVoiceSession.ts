@@ -452,7 +452,7 @@ export function useVoiceSession() {
       requestAbortRef.current = controller;
 
       useVoiceStore.getState().clearError();
-      useVoiceStore.getState().transitionStatus('processing');
+      useVoiceStore.getState().transitionStatus('transcribing');
 
       try {
         const sttResult = await transcribeVoiceAudio({
@@ -469,6 +469,7 @@ export function useVoiceSession() {
           return;
         }
 
+        useVoiceStore.getState().transitionStatus('processing');
         await runAdvisorTurnFromText({
           ownerText: sttResult.transcript,
           detectedLang: sttResult.languageCode,

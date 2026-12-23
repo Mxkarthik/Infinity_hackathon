@@ -67,11 +67,13 @@ export function useStrategyVoice(row: StrategyRevision) {
     locked.current=true;
     playback.stop();
     fail(null);
-    setPhase(decision?'recalculating':'processing');
+    const audioInput = input instanceof Blob;
+    setPhase(decision?'recalculating':audioInput?'transcribing':'processing');
     setPending(null);
     setTurn(null);
     try {
-      const reply = await strategyTurn(row.strategyId,session,!isMuted,input,pending?.confirmationId ?? undefined);
+      const reply = await strategyTurn(row.strategyId,session,!isMuted,input,pending?.confirmationId ?? undefined,
+        audioInput?()=>setPhase('processing'):undefined);
       if (!current()) return;
       if (reply.strategyId!==row.strategyId || reply.sessionId!==session || reply.revision===null ||
           reply.revision<row.revision) throw Error('Select a current strategy or run simulation again.');

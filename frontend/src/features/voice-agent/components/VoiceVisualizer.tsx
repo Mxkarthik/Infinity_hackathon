@@ -35,6 +35,7 @@ const STATE_COPY: Record<VoiceSessionState, string> = {
   ready: 'Ready to listen.',
   requesting_permission: 'Requesting microphone access...',
   listening: 'Listening...',
+  transcribing: 'Transcribing speech…',
   processing: 'Understanding your instruction...',
   recalculating: 'Recalculating transportation strategy.',
   speaking: 'Speaking...',
@@ -90,6 +91,7 @@ export function VoiceVisualizer({
   const isSpeakingActive = effectiveStatus === 'speaking';
   const isProcessingActive =
     effectiveStatus === 'processing' ||
+    effectiveStatus === 'transcribing' ||
     effectiveStatus === 'recalculating' ||
     effectiveStatus === 'connecting' ||
     effectiveStatus === 'requesting_permission';

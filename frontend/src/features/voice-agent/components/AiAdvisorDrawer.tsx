@@ -134,6 +134,7 @@ export function AiAdvisorDrawer() {
 
   const isBusy =
     session.status === 'processing' ||
+    session.status === 'transcribing' ||
     session.status === 'recalculating' ||
     session.status === 'connecting' ||
     session.status === 'requesting_permission';

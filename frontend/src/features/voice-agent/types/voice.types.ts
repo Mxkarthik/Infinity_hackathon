@@ -12,6 +12,7 @@ export type VoiceSessionState =
   | 'ready'
   | 'requesting_permission'
   | 'listening'
+  | 'transcribing'
   | 'processing'
   | 'speaking'
   | 'awaiting_confirmation'
@@ -27,6 +28,7 @@ export const ALLOWED_VOICE_TRANSITIONS: Record<
   connecting: ['ready', 'error', 'ended'],
   ready: [
     'requesting_permission',
+    'transcribing',
     'processing',
     'speaking',
     'awaiting_confirmation',
@@ -34,19 +36,21 @@ export const ALLOWED_VOICE_TRANSITIONS: Record<
     'ended',
   ],
   requesting_permission: ['listening', 'ready', 'error', 'ended'],
-  listening: ['processing', 'ready', 'error', 'ended'],
+  listening: ['transcribing', 'processing', 'ready', 'error', 'ended'],
+  transcribing: ['processing', 'ready', 'error', 'ended'],
   processing: ['speaking', 'ready', 'awaiting_confirmation', 'error', 'ended'],
   speaking: ['ready', 'awaiting_confirmation', 'error', 'ended'],
   awaiting_confirmation: [
     'recalculating',
     'ready',
     'requesting_permission',
+    'transcribing',
     'processing',
     'error',
     'ended',
   ],
   recalculating: ['speaking', 'ready', 'error', 'ended'],
-  error: ['connecting', 'ready', 'requesting_permission', 'processing', 'ended'],
+  error: ['connecting', 'ready', 'requesting_permission', 'transcribing', 'processing', 'ended'],
   ended: ['connecting', 'ready'],
 };
 

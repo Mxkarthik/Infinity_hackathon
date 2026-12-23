@@ -67,11 +67,20 @@ function AssistantView({
   const isRecording = voice.recorder.isRecording;
   const isSpeaking = voice.status === 'speaking';
   const isOffline = voice.backendStatus === 'offline';
+  const suggestions = [
+    rec && {id:'route',text:'Recommend the best route.'},
+    rec && {id:'profit',text:'Explain my trip profit.'},
+    simulationResponse.alternatives.length > 0 && {id:'compare',text:'Compare all routes.'},
+    rec?.trafficDelayMinutes != null && {id:'traffic',text:'Show traffic impact.'},
+    rec?.tripEstimate && {id:'emissions',text:'Calculate CO₂ emissions.'},
+    rec?.vehicleCapacityKg && {id:'fleet',text:'Optimize my fleet.'},
+  ].filter((item): item is {id:string;text:string} => Boolean(item));
 
   const statusLabel = (() => {
     if (isRecording) return 'Listening…';
     if (isSpeaking) return 'Speaking…';
     if (voice.status === 'connecting') return 'Connecting…';
+    if (voice.status === 'transcribing') return 'Transcribing…';
     if (voice.status === 'processing') return 'Processing…';
     if (voice.status === 'recalculating') return 'Recalculating…';
     if (voice.status === 'awaiting_confirmation') return 'Awaiting confirmation';
@@ -328,6 +337,21 @@ function AssistantView({
           <Send className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
       </form>
+      {suggestions.length > 0 && (
+        <div className="flex flex-wrap gap-1 px-3.5 pb-2" aria-label="Suggested questions">
+          {suggestions.map((suggestion) => (
+            <button
+              key={suggestion.id}
+              type="button"
+              disabled={isBusy || isRecording}
+              onClick={() => void voice.handleSendText(suggestion.text)}
+              className="rounded-full border border-white/85 bg-white/70 px-2.5 py-1 text-[9.5px] font-medium text-[#087568] transition-colors hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {suggestion.text}
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* Bottom circular calling controls (Speaker Mute | Primary Mic | End Call) */}
       <div className="flex items-center justify-center gap-4 border-t border-white/55 px-4 py-3">

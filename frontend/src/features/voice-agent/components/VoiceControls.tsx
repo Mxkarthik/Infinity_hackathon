@@ -42,6 +42,7 @@ export function VoiceControls({
 }: VoiceControlsProps) {
   const isBusy =
     status === 'processing' ||
+    status === 'transcribing' ||
     status === 'recalculating' ||
     status === 'connecting' ||
     status === 'requesting_permission';
@@ -159,6 +160,7 @@ export function VoiceTextInput({ status, isMuted, onSendText }: VoiceTextInputPr
   const [draft, setDraft] = useState('');
   const isBusy =
     status === 'processing' ||
+    status === 'transcribing' ||
     status === 'recalculating' ||
     status === 'connecting' ||
     status === 'requesting_permission';

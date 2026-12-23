@@ -15,7 +15,9 @@ const fields = ["dieselPriceInrPerLitre","petrolPriceInrPerLitre","freightRevenu
 const changes = z.strictObject(Object.fromEntries(fields.map(k => [k,revision.shape.changes.shape[k]])))
   .refine(c => Object.keys(c).length === 1);
 const reads = ["recommendation","expenses","contribution","compare","route","alternatives",
-  "uncertainty","forward_demand","return_demand","clarify","unsupported"];
+  "uncertainty","forward_demand","return_demand","clarify","unsupported","general_conversation",
+  "project_question","simulation_explanation","financial_analysis","traffic_analysis",
+  "fleet_utilization","environmental_impact","return_load_forecasting"];
 const intent = z.union([
   z.strictObject({intent:z.enum(reads)}),
   z.strictObject({intent:z.enum(["why_selected","why_rejected"]),vehicleId:z.string().trim().min(1).max(128).optional()}),

@@ -7,7 +7,7 @@ export function pendingDecision(turn: StrategyTurn, revision: number, now = Date
 }
 
 export function voiceBusy(status: string) {
-  return ['connecting','processing','recalculating','requesting_permission'].includes(status);
+  return ['connecting','transcribing','processing','recalculating','requesting_permission'].includes(status);
 }
 
 // A finished server proposal takes precedence over connection and audio events.

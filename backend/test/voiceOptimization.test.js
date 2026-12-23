@@ -41,7 +41,8 @@ async function setup(t,options = {}) {
     destinationHub:r.destinationHub === "Anakapalli" ? "Test A" : "Test B", cargoCategory:"test"}))
     .filter(r => r.originHub === "Test B");
   const app = createApp({...f.deps,strategyDemoToken:token,sarvamClient,logger:{},demandRecords:records,
-    strategyPendingTtlMs:options.ttl,strategyInterpreter:async text => intents[text]});
+    strategyPendingTtlMs:options.ttl,
+    strategyInterpreter:options.interpreter ?? (async text => intents[text] ?? {error:"GROQ_UNCONFIGURED"})});
   const server = app.listen(0,"127.0.0.1");
   t.after(() => server.close());
   await once(server,"listening");
@@ -197,7 +198,7 @@ test("Groq transport sends only prompt and transcript and sanitizes invalid, 429
       assert.equal(JSON.parse(opts.body).messages[1].content,diesel);
       return response();
     }});
-    assert.equal((await interpret(adapter,diesel)).warning,expected);
+    assert.equal((await adapter(diesel)).error,expected);
   }
 });
 
@@ -215,7 +216,7 @@ test("Groq JSON transport, explicit units, unsupported actions and missing confi
   const adapter = createGroqInterpreter({apiKey:"test",fetchImpl:async () =>
     Response.json({choices:[{message:{content:JSON.stringify(intents[diesel])}}]})});
   assert.deepEqual(await interpret(adapter,diesel),intents[diesel]);
-  assert.equal((await interpret(createGroqInterpreter({apiKey:""}),diesel)).warning,"GROQ_UNCONFIGURED");
+  assert.equal((await interpret(createGroqInterpreter({apiKey:""}),diesel)).intent,"propose_strategy_change");
   for (const [text,changes] of [
     ["Change petrol to INR 108 per litre",{petrolPriceInrPerLitre:108}],
     ["Set freight revenue to ₹5400",{freightRevenueInr:5400}],
@@ -230,4 +231,74 @@ test("Groq JSON transport, explicit units, unsupported actions and missing confi
     assert.equal((await interpret(async()=>propose({deliveryAllowanceMinutes:60}),phrase)).intent,"clarify");
   }
   assert.equal((await interpret(async()=>({intent:"unsupported"}),"Book cargo")).intent,"unsupported");
+});
+
+test("semantic fallback supports broad questions and unit-grounded changes without applying them", async t => {
+  const {text,history} = await setup(t);
+  for (const [question,intent] of [
+    ["Hello there","general_conversation"],
+    ["What is VahaniQ and what are its limitations?","project_question"],
+    ["Why did you recommend this route?","simulation_explanation"],
+    ["Explain my trip profit and costs","financial_analysis"],
+    ["Compare all routes","alternatives"],
+    ["How did traffic affect the journey?","traffic_analysis"],
+    ["How much of the truck capacity is used?","fleet_utilization"],
+    ["Which option has the lowest CO2 emissions?","environmental_impact"],
+    ["What return load is forecast?","return_load_forecasting"],
+  ]) {
+    const result = await text(question);
+    assert.equal(result.intent,intent);
+    assert.ok(result.reply.text.length > 10);
+  }
+  const proposed = await text("Increase cargo weight to 10 tonnes");
+  assert.equal(proposed.intent,"propose_strategy_change");
+  assert.equal(proposed.confirmation.required,true);
+  assert.equal(proposed.confirmation.changes.confirmedCargoKg,10000);
+  assert.equal((await history()).length,1);
+  const offline=createGroqInterpreter({apiKey:""});
+  assert.deepEqual(await interpret(offline,"Change diesel price to 105 rupees"),
+    propose({dieselPriceInrPerLitre:105}));
+  assert.equal((await interpret(offline,"Set cargo weight to -2 tonnes")).intent,"clarify");
+  assert.equal((await interpret(offline,"Increase cargo to 10 tonnes or 20 tonnes")).intent,"clarify");
+  assert.equal((await interpret(offline,"Please dispatch shipment FR-001")).intent,"unsupported");
+});
+
+test("Groq general answers receive bounded planning context and reject unsupported numbers", async () => {
+  let request;
+  const adapter = createGroqInterpreter({apiKey:"test",fetchImpl:async (_,options)=>{
+    request=JSON.parse(options.body);
+    return Response.json({choices:[{message:{content:"VahaniQ compares freight plans."}}]});
+  }});
+  const answer=await adapter.answerQuestion({
+    text:"What does VahaniQ do?",
+    context:{PROJECT_KNOWLEDGE:"Project context",CURRENT_SIMULATION:{status:"success",profitInr:123}},
+    languageHint:"en-IN",
+  });
+  assert.equal(answer.text,"VahaniQ compares freight plans.");
+  assert.match(request.messages[0].content,/Never invent provider results/);
+  assert.match(request.messages[1].content,/Project context/);
+  assert.doesNotMatch(JSON.stringify(request),/Bearer|test/);
+
+  const ungrounded=createGroqInterpreter({apiKey:"test",fetchImpl:async ()=>
+    Response.json({choices:[{message:{content:"The result is 99."}}]})});
+  assert.deepEqual(await ungrounded.answerQuestion({
+    text:"Tell me about this plan",context:{CURRENT_SIMULATION:{distanceKm:100}},
+  }),{error:"UNGROUNDED_ANSWER"});
+});
+
+test("follow-up answers receive recent conversation and the matching strategy forecast",async t=>{
+  let context;
+  const interpreter=async text=>intents[text] ?? {error:"GROQ_UNCONFIGURED"};
+  interpreter.answerQuestion=async input=>{
+    context=input.context;
+    return {text:"I can explain the current plan."};
+  };
+  const {text}=await setup(t,{interpreter});
+  const forecastTurn=await text("What is the expected cargo demand for the return journey?",{predictionDate:"2025-07-30"});
+  assert.ok(Math.abs(forecastTurn.forecast.predictedDemandKg-3837.93)<0.01);
+  const answer=await text("Can you explain that forecast?");
+  assert.equal(answer.reply.text.includes("current plan"),true);
+  assert.deepEqual(context.CURRENT_SIMULATION.forecast,forecastTurn.forecast);
+  assert.equal(context.CONVERSATION_HISTORY.at(-2).text,"What is the expected cargo demand for the return journey?");
+  assert.match(context.CONVERSATION_HISTORY.at(-1).text,/Estimated demand 3837.93 kg/);
 });
