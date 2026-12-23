@@ -1,8 +1,10 @@
 import { fetchTomTomRoutes, refreshTomTomTraffic } from '@/services/api/routing.api';
+import { MOCK_FLEET_VEHICLES } from '@/services/mocks/fleet.mock';
 import type { RoutingFetchResult } from '@/types/optimization.types';
 import { ServerComparisonCard } from '@/features/voice-agent/components/OptimizationComparisonCard';
 import { PlanningInsights } from '@/features/fleet-planning/components/PlanningInsights';
-import { candidateRoute, rankedRoutes, strategyView } from '@/features/fleet-planning/strategyView';
+import { candidateRoute, expenseRows, rankedRoutes, strategyView } from '@/features/fleet-planning/strategyView';
+import { estimateDemoRoutes } from '@/features/fleet-planning/planningPreview';
 import { FinancialOverview } from '@/features/financial-analysis/components/FinancialOverview';
 import { FinancialComparison } from '@/features/financial-analysis/components/FinancialComparison';
 import { CostBreakdownChart } from '@/features/financial-analysis/components/CostBreakdownChart';
@@ -338,6 +340,10 @@ export function FleetPlanning() {
     }
     return assessments.find((a) => a.vehicle.id === targetId) ?? null;
   }, [assessments, constraints.hardConstraints.pinnedVehicleId, focusedVehicleId]);
+  const fleetStrategyLabel: 'Hybrid' | 'Leased' | 'Spot' =
+    constraints.hardConstraints.vehicleSelectionMode === 'automatic'
+      ? 'Hybrid'
+      : constraints.hardConstraints.vehicleSelectionMode === 'leased_only' ? 'Leased' : 'Spot';
 
   const mockStrategies = useMemo(
     () => selectAllStrategies(currentResponse),
@@ -353,34 +359,104 @@ export function FleetPlanning() {
 
   const hasValidSimulation =
     simStatus === 'success' && currentResponse?.status === 'success';
+  const demoRouteEstimates = useMemo(() => {
+    if (!backend || replay || allStrategies.length > 0 ||
+        displayedRouting?.status !== 'available') return [];
+    return estimateDemoRoutes({
+      routes: displayedRouting.routes,
+      vehicles: MOCK_FLEET_VEHICLES,
+      shipment,
+      vehicleSelectionMode: constraints.hardConstraints.vehicleSelectionMode,
+      operationalCosts,
+      deliveryAllowanceMinutes: constraints.hardConstraints.deliveryAllowanceMinutes,
+      allowTollRoads: constraints.preferences.allowTollRoads,
+      assumptions: {
+        ...envConfig.planningPreviewAssumptions,
+        co2KgPerLitre: envConfig.co2KgPerLitre,
+      },
+    });
+  }, [
+    backend, replay, allStrategies.length, displayedRouting, shipment,
+    constraints.hardConstraints.vehicleSelectionMode,
+    constraints.hardConstraints.deliveryAllowanceMinutes,
+    constraints.preferences.allowTollRoads, operationalCosts,
+  ]);
+  const selectedDemoEstimate = demoRouteEstimates.find(
+    (estimate) => estimate.routeId === selectedLiveRouteId,
+  ) ?? null;
+  const routingWithDemoEstimates = useMemo(() => {
+    if (!displayedRouting || demoRouteEstimates.length === 0) return displayedRouting;
+    return {
+      ...displayedRouting,
+      routes: displayedRouting.routes.map((road) => {
+        const estimate = demoRouteEstimates.find((item) => item.routeId === road.routeId);
+        return estimate ? {
+          ...road,
+          isRecommended: estimate.isRecommended,
+          estimatedCostInr: estimate.expenditureInr,
+          estimatedFuelLitres: estimate.fuelLitres,
+          estimatedCo2Kg: estimate.co2Kg,
+          estimatedTrafficFuelLitres: estimate.trafficFuelLitres,
+          estimatedTrafficCo2Kg: estimate.trafficCo2Kg,
+        } : road;
+      }),
+    };
+  }, [displayedRouting, demoRouteEstimates]);
   const showAssistant = backend ? Boolean(active && !assistantDismissed) : isAssistantVisibleForSimulation({
     simulationStatus: simStatus,
     responseStatus: currentResponse?.status ?? null,
     isDismissed: assistantDismissed,
   });
 
-  // Real utilization item derived strictly from active simulation strategy or selected candidate
+  // Preview estimates are synthetic-only and never enter the dispatch pipeline.
   const utilizationItem = useMemo(() => {
     if (activeStrategy) {
       return {
         utilizationPercent: activeStrategy.capacityUtilizationPercent,
         vehicleId: activeStrategy.vehicleId,
         ownershipType: activeStrategy.ownershipType,
+        strategyLabel: fleetStrategyLabel,
         assignedCargoKg: shipment.confirmedCargoKg,
         payloadCapacityKg: activeStrategy.vehicleCapacityKg,
+        mileageKmPerLitre: Number(activeStrategy.tripEstimate?.assumptions.effectiveMileageKmPerLitre) || null,
+        estimatedFuelLitres: activeStrategy.tripEstimate?.outboundFuelLitres ?? null,
+        estimatedTripCostInr: activeStrategy.modeledExpenditureInr,
+        estimatedTripProfitInr: activeStrategy.estimatedContributionInr,
+        estimatedTripCosts: expenseRows(activeStrategy).map((row) => ({
+          name: row.name,
+          valueInr: row.value,
+          note: row.note,
+        })),
         eligibilityLabel:
           activeStrategy.feasibilityStatus === 'feasible'
-            ? `${activeStrategy.capacityUtilizationPercent}% utilized`
+            ? `${activeStrategy.tripEstimate ? 'Synthetic estimate · ' : ''}${activeStrategy.capacityUtilizationPercent}% utilized`
             : 'Infeasible assignment',
       };
     }
-    if (backend) return null;
+    if (backend) {
+      if (!selectedDemoEstimate) return null;
+      return {
+        utilizationPercent: selectedDemoEstimate.utilizationPercent,
+        vehicleId: selectedDemoEstimate.vehicleId,
+        ownershipType: selectedDemoEstimate.ownershipType,
+        strategyLabel: fleetStrategyLabel,
+        assignedCargoKg: selectedDemoEstimate.assignedCargoKg,
+        payloadCapacityKg: selectedDemoEstimate.payloadCapacityKg,
+        mileageKmPerLitre: selectedDemoEstimate.mileageKmPerLitre,
+        estimatedFuelLitres: selectedDemoEstimate.fuelLitres,
+        estimatedTripCostInr: selectedDemoEstimate.expenditureInr,
+        estimatedTripProfitInr: selectedDemoEstimate.profitInr,
+        estimatedTripCosts: selectedDemoEstimate.costs,
+        eligibilityLabel: `${selectedDemoEstimate.utilizationPercent}% utilized · synthetic preview`,
+      };
+    }
     if (activeVehicleAssessment) {
       return {
         vehicleId: activeVehicleAssessment.vehicle.id,
         ownershipType: activeVehicleAssessment.vehicle.ownershipType,
         assignedCargoKg: shipment.confirmedCargoKg,
         payloadCapacityKg: activeVehicleAssessment.vehicle.payloadCapacityKg,
+        mileageKmPerLitre: activeVehicleAssessment.vehicle.mileageKmPerLitre,
         eligibilityLabel:
           activeVehicleAssessment.status === 'eligible'
             ? 'Eligible candidate'
@@ -388,7 +464,10 @@ export function FleetPlanning() {
       };
     }
     return null;
-  }, [backend, activeStrategy, activeVehicleAssessment, shipment.confirmedCargoKg]);
+  }, [
+    backend, activeStrategy, activeVehicleAssessment, selectedDemoEstimate,
+    shipment.confirmedCargoKg, fleetStrategyLabel,
+  ]);
 
   const freightGeoJson = useMemo(
     () =>
@@ -562,6 +641,8 @@ export function FleetPlanning() {
 
   const summaryUtilPercent = activeStrategy
     ? activeStrategy.capacityUtilizationPercent
+    : selectedDemoEstimate
+      ? selectedDemoEstimate.utilizationPercent
     : !backend && activeVehicleAssessment && activeVehicleAssessment.vehicle.payloadCapacityKg > 0
       ? Math.round(
           (shipment.confirmedCargoKg /
@@ -569,6 +650,13 @@ export function FleetPlanning() {
             100,
         )
       : null;
+  const summaryCostRows = activeStrategy
+    ? expenseRows(activeStrategy)
+    : selectedDemoEstimate?.costs.map((cost) => ({
+        name: cost.name,
+        value: cost.valueInr,
+        note: 'Demo assumption',
+      })) ?? [];
 
   return (
     <div className="flex flex-col gap-3.5">
@@ -690,13 +778,14 @@ export function FleetPlanning() {
           deliveryAllowanceMinutes={constraints.hardConstraints.deliveryAllowanceMinutes}
           dieselPriceInrPerLitre={operationalCosts.dieselPriceInrPerLitre}
           mileageKmPerLitre={
+            selectedDemoEstimate?.mileageKmPerLitre ??
             activeVehicleAssessment?.vehicle.mileageKmPerLitre ??
             operationalCosts.mileageOverrideKmPerLitre
           }
           routingStatus={backend ? (replay ? 'idle' : preview?.status ?? 'idle') : routingStatus}
           liveTraffic={backend && !replay}
           candidateLabel={backend ? routeLabel ?? (replay ? 'Synthetic replay' : 'TomTom route preview') : undefined}
-          routingResult={backend ? displayedRouting : routingResult}
+          routingResult={backend ? routingWithDemoEstimates : routingResult}
           selectedOsrmRouteId={backend ? selectedLiveRouteId : selectedOsrmRouteId}
           highlightedOsrmRouteId={backend ? null : highlightedOsrmRouteId}
           recommendedStrategy={backend ? candidate : recommendedStrategy}
@@ -738,6 +827,8 @@ export function FleetPlanning() {
       <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,0.92fr)_minmax(0,1.12fr)]">
         <RouteComparisonPanel
           strategies={allStrategies}
+          demoEstimates={demoRouteEstimates}
+          selectedDemoRouteId={selectedLiveRouteId}
           recommendedStrategyId={recommendedStrategy?.strategyId ?? null}
           selectedPreviewId={activeStrategy?.strategyId ?? null}
           approvedStrategyId={backend ? null : latestApprovedStrategyId}
@@ -755,6 +846,7 @@ export function FleetPlanning() {
                   }
                 }
           }
+          onSelectDemoRoute={(id) => setPreviewSelection({ key: previewKey, id })}
           onHoverStrategy={backend ? undefined : setHoveredStrategyId}
         />
 
@@ -762,17 +854,31 @@ export function FleetPlanning() {
           activeVehicle={utilizationItem}
           previewImageUrl={truckPreviewUrl}
           isSimulated={Boolean(activeStrategy)}
+          isEstimated={Boolean(activeStrategy?.tripEstimate || selectedDemoEstimate)}
+          isPreview={Boolean(selectedDemoEstimate && !activeStrategy)}
         />
 
         <PlanningSummaryPanel
           confirmedCargoKg={shipment.confirmedCargoKg}
-          allocatedFleetCount={activeStrategy ? 1 : null}
+          allocatedFleetCount={activeStrategy || selectedDemoEstimate ? 1 : null}
           utilizationPercent={summaryUtilPercent}
           estimatedRevenueInr={activeStrategy?.freightRevenueInr ?? shipment.freightRevenueInr}
-          modeledExpenditureInr={activeStrategy?.modeledExpenditureInr ?? null}
-          estimatedContributionInr={activeStrategy?.estimatedContributionInr ?? null}
+          modeledExpenditureInr={activeStrategy?.modeledExpenditureInr ?? selectedDemoEstimate?.expenditureInr ?? null}
+          estimatedContributionInr={activeStrategy?.estimatedContributionInr ?? selectedDemoEstimate?.profitInr ?? null}
           isSimulated={Boolean(activeStrategy)}
-          isEstimated={Boolean(activeStrategy?.tripEstimate)}
+          isEstimated={Boolean(activeStrategy?.tripEstimate || selectedDemoEstimate)}
+          isPreview={Boolean(selectedDemoEstimate && !activeStrategy)}
+          selectedVehicleLabel={activeStrategy
+            ? `${activeStrategy.vehicleId} · ${activeStrategy.ownershipType}`
+            : selectedDemoEstimate ? `${selectedDemoEstimate.vehicleId} · ${selectedDemoEstimate.ownershipType}` : null}
+          selectedRouteLabel={activeStrategy?.routeId ?? selectedDemoEstimate?.routeName ?? null}
+          contributionMarginPercent={activeStrategy?.contributionMarginPercent ?? selectedDemoEstimate?.marginPercent ?? null}
+          estimatedCo2Kg={activeStrategy?.tripEstimate
+            ? activeStrategy.tripEstimate.estimatedOutboundCo2Kg + (activeStrategy.tripEstimate.estimatedTrafficCo2Kg ?? 0)
+            : selectedDemoEstimate
+              ? selectedDemoEstimate.co2Kg + (selectedDemoEstimate.trafficCo2Kg ?? 0)
+              : null}
+          costRows={summaryCostRows}
         />
       </div>
 

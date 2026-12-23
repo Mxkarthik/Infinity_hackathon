@@ -13,7 +13,10 @@ export interface EcoRouteBarItem {
   distanceKm: number;
   durationMinutes: number;
   fuelLitres: number;
+  trafficFuelLitres: number | null;
   co2Kg: number;
+  trafficCo2Kg: number | null;
+  isSelected: boolean;
   isLowestEmission: boolean;
   isRecommended: boolean;
 }
@@ -25,6 +28,8 @@ export interface EcoImpactMetrics {
   distanceSavedKm: number;
   fuelCostSavedInr: number;
   estimatedTripCo2Kg: number;
+  estimatedDirectCo2Kg: number;
+  estimatedTrafficCo2Kg: number | null;
   comparisonBaselineLabel: string;
   isEstimated: boolean;
   fuelType: 'diesel' | 'petrol';
@@ -43,42 +48,13 @@ export interface EcoImpactInput {
   dieselPriceInrPerLitre?: number | null;
   mileageKmPerLitre?: number | null;
   confirmedCargoKg?: number;
+  co2KgPerLitre?: number;
 }
-
-function round1(n: number): number {
-  return Math.round(n * 10) / 10;
-}
-
-function round2(n: number): number {
-  return Math.round(n * 100) / 100;
-}
+const round1 = (n: number) => Math.round(n * 10) / 10;
+const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /**
- * Estimates commercial truck stop-and-go / idling penalty from average corridor speed.
- * Lower average speed increases idling & gear-shift fuel burn, so shorter distance is
- * not automatically assumed to have the lowest emissions.
- */
-function computeTrafficIdlingFactor(distanceKm: number, durationMinutes: number): {
-  factor: number;
-  note: string;
-} {
-  if (distanceKm <= 0 || durationMinutes <= 0) {
-    return { factor: 1, note: 'Standard steady-flow assumption (1.00×)' };
-  }
-  const avgSpeedKmph = distanceKm / (durationMinutes / 60);
-  if (avgSpeedKmph < 28) {
-    return { factor: 1.09, note: 'Congested urban/port speed (<28 km/h): +9% idling adjustment' };
-  }
-  if (avgSpeedKmph < 38) {
-    return { factor: 1.04, note: 'Moderate corridor speed (28–38 km/h): +4% idling adjustment' };
-  }
-  return { factor: 1.0, note: 'Steady highway flow (>38 km/h): 1.00× baseline' };
-}
-
-/**
- * Computes transparent, simulation-driven Eco Impact Intelligence metrics.
- * Never hardcodes environmental outcomes; derives fuel & CO2 from evaluator outputs,
- * OSRM corridor geometries, vehicle efficiency, cargo mass, and diesel pricing.
+ * Computes direct route emissions and only adds traffic fuel supplied by the estimator.
  */
 export function computeEcoImpactMetrics({
   recommendedStrategy,
@@ -87,6 +63,7 @@ export function computeEcoImpactMetrics({
   dieselPriceInrPerLitre,
   mileageKmPerLitre,
   confirmedCargoKg = 8000,
+  co2KgPerLitre = 2.68,
 }: EcoImpactInput): EcoImpactMetrics | null {
   if (!recommendedStrategy && (!routingResult || routingResult.status !== 'available')) {
     return null;
@@ -94,14 +71,16 @@ export function computeEcoImpactMetrics({
 
   const fuelPriceInrPerL =
     dieselPriceInrPerLitre && dieselPriceInrPerLitre > 0 ? dieselPriceInrPerLitre : 95;
+  const assumptions = recommendedStrategy?.tripEstimate?.assumptions;
+  const assumedMileage = Number(assumptions?.effectiveMileageKmPerLitre);
+  const assumedEmissionFactor = Number(assumptions?.co2KgPerLitre);
   const effectiveMileageKmPerL =
-    mileageKmPerLitre && mileageKmPerLitre > 0 ? mileageKmPerLitre : 4.5;
-  const fuelType: 'diesel' | 'petrol' = 'diesel';
-  const emissionFactorKgPerL = DIESEL_CO2_KG_PER_LITRE;
-
+    assumedMileage > 0 ? assumedMileage : mileageKmPerLitre && mileageKmPerLitre > 0 ? mileageKmPerLitre : 5;
+  const fuelType: 'diesel' | 'petrol' = assumptions?.fuelType === 'petrol' ? 'petrol' : 'diesel';
+  const emissionFactorKgPerL = assumedEmissionFactor > 0 ? assumedEmissionFactor :
+    co2KgPerLitre > 0 ? co2KgPerLitre :
+      fuelType === 'diesel' ? DIESEL_CO2_KG_PER_LITRE : PETROL_CO2_KG_PER_LITRE;
   const cargoWeightTonnes = round1(Math.max(0, confirmedCargoKg) / 1000);
-  // Subtle payload mass adjustment (+1.5% per tonne above 8t baseline)
-  const payloadMassFactor = 1 + Math.max(0, cargoWeightTonnes - 8) * 0.015;
 
   const routes =
     routingResult?.status === 'available' && routingResult.routes.length > 0
@@ -119,16 +98,16 @@ export function computeEcoImpactMetrics({
     return null;
   }
 
-  const recTraffic = computeTrafficIdlingFactor(recDistanceKm, recDurationMin);
-
-  // Use exact evaluator fuel expenditure when available for leased vehicles
-  const evaluatorFuelInr = recommendedStrategy?.costBreakdown.fuelInr ?? null;
-  const recFuelLitres =
-    evaluatorFuelInr !== null && evaluatorFuelInr > 0 && fuelPriceInrPerL > 0
-      ? round2(evaluatorFuelInr / fuelPriceInrPerL)
-      : round2((recDistanceKm / effectiveMileageKmPerL) * recTraffic.factor * payloadMassFactor);
-
-  const recCo2Kg = round1(recFuelLitres * emissionFactorKgPerL);
+  const recFuelLitres = primaryRoute?.estimatedFuelLitres ??
+    recommendedStrategy?.tripEstimate?.outboundFuelLitres ?? round2(recDistanceKm / effectiveMileageKmPerL);
+  const recTrafficFuelLitres = primaryRoute?.estimatedTrafficFuelLitres ??
+    recommendedStrategy?.tripEstimate?.trafficFuelLitres ?? null;
+  const recDirectCo2Kg = primaryRoute?.estimatedCo2Kg ??
+    recommendedStrategy?.tripEstimate?.estimatedOutboundCo2Kg ?? round1(recFuelLitres * emissionFactorKgPerL);
+  const recTrafficCo2Kg = primaryRoute?.estimatedTrafficCo2Kg ??
+    recommendedStrategy?.tripEstimate?.estimatedTrafficCo2Kg ??
+    (recTrafficFuelLitres === null ? null : round1(recTrafficFuelLitres * emissionFactorKgPerL));
+  const recCo2Kg = round1(recDirectCo2Kg + (recTrafficCo2Kg ?? 0));
 
   const routeItems: EcoRouteBarItem[] = [];
   if (routes.length > 0) {
@@ -139,11 +118,11 @@ export function computeEcoImpactMetrics({
         isPrimary && recommendedStrategy
           ? recommendedStrategy.travelDurationMinutes
           : route.durationMinutes;
-      const traffic = computeTrafficIdlingFactor(dist, dur);
-      const fuelLitres = isPrimary
-        ? recFuelLitres
-        : round2((dist / effectiveMileageKmPerL) * traffic.factor * payloadMassFactor);
-      const co2Kg = round1(fuelLitres * emissionFactorKgPerL);
+      const fuelLitres = route.estimatedFuelLitres ?? (isPrimary ? recFuelLitres : round2(dist / effectiveMileageKmPerL));
+      const trafficFuelLitres = route.estimatedTrafficFuelLitres ?? (isPrimary ? recTrafficFuelLitres : null);
+      const co2Kg = route.estimatedCo2Kg ?? (isPrimary ? recDirectCo2Kg : round1(fuelLitres * emissionFactorKgPerL));
+      const trafficCo2Kg = route.estimatedTrafficCo2Kg ??
+        (trafficFuelLitres === null ? null : round1(trafficFuelLitres * emissionFactorKgPerL));
 
       routeItems.push({
         routeId: route.routeId,
@@ -151,9 +130,12 @@ export function computeEcoImpactMetrics({
         distanceKm: round1(dist),
         durationMinutes: dur,
         fuelLitres,
+        trafficFuelLitres,
         co2Kg,
+        trafficCo2Kg,
+        isSelected: isPrimary,
         isLowestEmission: false,
-        isRecommended: isPrimary,
+        isRecommended: route.isRecommended ?? false,
       });
     }
   } else if (recommendedStrategy) {
@@ -163,50 +145,47 @@ export function computeEcoImpactMetrics({
       distanceKm: round1(recDistanceKm),
       durationMinutes: recDurationMin,
       fuelLitres: recFuelLitres,
-      co2Kg: recCo2Kg,
+      trafficFuelLitres: recTrafficFuelLitres,
+      co2Kg: recDirectCo2Kg,
+      trafficCo2Kg: recTrafficCo2Kg,
+      isSelected: true,
       isLowestEmission: true,
       isRecommended: true,
     });
   }
 
-  // Mark actual lowest-emission route dynamically (never assume shortest == lowest CO2)
+  // Compare direct emissions plus any separately modeled traffic-fuel increment.
   let minCo2 = Infinity;
   for (const item of routeItems) {
-    if (item.co2Kg < minCo2) minCo2 = item.co2Kg;
+    if (item.co2Kg + (item.trafficCo2Kg ?? 0) < minCo2) {
+      minCo2 = item.co2Kg + (item.trafficCo2Kg ?? 0);
+    }
   }
   for (const item of routeItems) {
-    item.isLowestEmission = Math.abs(item.co2Kg - minCo2) < 0.05;
+    item.isLowestEmission = Math.abs(item.co2Kg + (item.trafficCo2Kg ?? 0) - minCo2) < 0.05;
   }
 
-  // Choose comparison baseline: highest-emission alternative route if present,
-  // otherwise an unoptimized detour/idling baseline (+16%) clearly labeled as estimated.
-  const alternatives = routeItems.filter((r) => !r.isRecommended);
-  let baselineCo2Kg: number;
-  let baselineFuelLitres: number;
-  let baselineDistanceKm: number;
-  let comparisonBaselineLabel: string;
-  let isEstimated = evaluatorFuelInr === null || routes.length <= 1;
+  const alternatives = routeItems.filter((r) => !r.isSelected);
+  const totalEmissions = (r: EcoRouteBarItem) => r.co2Kg + (r.trafficCo2Kg ?? 0);
+  const baseline = alternatives.reduce<EcoRouteBarItem | null>(
+    (best, item) => !best || totalEmissions(item) > totalEmissions(best) ? item : best,
+    null,
+  );
+  const baselineCo2Kg = baseline ? totalEmissions(baseline) : recCo2Kg;
+  const baselineFuelLitres = baseline ? baseline.fuelLitres + (baseline.trafficFuelLitres ?? 0) :
+    recFuelLitres + (recTrafficFuelLitres ?? 0);
+  const baselineDistanceKm = baseline?.distanceKm ?? recDistanceKm;
+  const comparisonBaselineLabel = baseline?.label ?? 'No alternative route available';
+  const isEstimated = Boolean(recommendedStrategy?.tripEstimate) || !primaryRoute?.estimatedCo2Kg;
 
-  if (alternatives.length > 0) {
-    const worstAlt = alternatives.reduce((acc, cur) => (cur.co2Kg > acc.co2Kg ? cur : acc));
-    baselineCo2Kg = worstAlt.co2Kg;
-    baselineFuelLitres = worstAlt.fuelLitres;
-    baselineDistanceKm = worstAlt.distanceKm;
-    comparisonBaselineLabel = worstAlt.label;
-  } else {
-    baselineFuelLitres = round2(recFuelLitres * 1.16);
-    baselineCo2Kg = round1(baselineFuelLitres * emissionFactorKgPerL);
-    baselineDistanceKm = round1(recDistanceKm * 1.12);
-    comparisonBaselineLabel = 'Unoptimized corridor baseline (+16% idling/detour est.)';
-    isEstimated = true;
-  }
-
-  const co2SavedKg = round1(Math.max(0, baselineCo2Kg - recCo2Kg));
-  const fuelSavedLitres = round2(Math.max(0, baselineFuelLitres - recFuelLitres));
-  const distanceSavedKm = round1(Math.max(0, baselineDistanceKm - recDistanceKm));
+  const co2SavedKg = baseline ? round1(Math.max(0, baselineCo2Kg - recCo2Kg)) : 0;
+  const fuelSavedLitres = baseline
+    ? round2(Math.max(0, baselineFuelLitres - recFuelLitres - (recTrafficFuelLitres ?? 0)))
+    : 0;
+  const distanceSavedKm = baseline ? round1(Math.max(0, baselineDistanceKm - recDistanceKm)) : 0;
   const fuelCostSavedInr = Math.round(fuelSavedLitres * fuelPriceInrPerL);
   const reductionPercent =
-    baselineCo2Kg > 0 ? Math.min(99, Math.max(0, Math.round((co2SavedKg / baselineCo2Kg) * 100))) : 0;
+    baseline && baselineCo2Kg > 0 ? Math.min(99, Math.max(0, Math.round((co2SavedKg / baselineCo2Kg) * 100))) : 0;
 
   return {
     co2SavedKg,
@@ -215,6 +194,8 @@ export function computeEcoImpactMetrics({
     distanceSavedKm,
     fuelCostSavedInr,
     estimatedTripCo2Kg: recCo2Kg,
+    estimatedDirectCo2Kg: recDirectCo2Kg,
+    estimatedTrafficCo2Kg: recTrafficCo2Kg,
     comparisonBaselineLabel,
     isEstimated,
     fuelType,
@@ -222,7 +203,9 @@ export function computeEcoImpactMetrics({
     effectiveMileageKmPerL: round1(effectiveMileageKmPerL),
     fuelPriceInrPerL,
     cargoWeightTonnes,
-    trafficAdjustmentNote: recTraffic.note,
+    trafficAdjustmentNote: recTrafficFuelLitres === null
+      ? 'No incremental traffic fuel added; provider delay unavailable.'
+      : `Provider delay supports an incremental idle-fuel estimate of ${round2(recTrafficFuelLitres)} L.`,
     routeComparisons: routeItems,
   };
 }

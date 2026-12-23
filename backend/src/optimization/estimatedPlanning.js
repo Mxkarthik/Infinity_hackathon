@@ -13,7 +13,24 @@ const amount = n => inrToPaise(n);
 const round = n => Math.round(n * 100) / 100;
 
 async function evaluateEstimated(plan, routing, tolls, now) {
-  const { shipment: s, operationalCosts: o, constraints: {hardConstraints: h, preferences: p} } = plan;
+  const evaluatedAt = now();
+  const originalShipment = plan.shipment;
+  const originalHardConstraints = plan.constraints.hardConstraints;
+  const staleSchedule = Date.parse(originalHardConstraints.latestDeliveryDeadlineIso) <= evaluatedAt ||
+    Date.parse(originalShipment.deliveryDeadlineIso) <= evaluatedAt;
+  const effectivePlan = staleSchedule ? (() => {
+    const departure = Math.max(evaluatedAt, Date.parse(originalHardConstraints.earliestDepartureIso));
+    const departureIso = new Date(departure).toISOString();
+    const deadlineIso = new Date(departure + originalHardConstraints.deliveryAllowanceMinutes * 60000).toISOString();
+    return {
+      ...plan,
+      shipment: {...originalShipment, pickupWindowStartIso:departureIso, deliveryDeadlineIso:deadlineIso},
+      constraints: {...plan.constraints, hardConstraints:{
+        ...originalHardConstraints, earliestDepartureIso:departureIso, latestDeliveryDeadlineIso:deadlineIso,
+      }},
+    };
+  })() : plan;
+  const { shipment: s, operationalCosts: o, constraints: {hardConstraints: h, preferences: p} } = effectivePlan;
   const assumptions = {
     diesel: o.dieselPriceInrPerLitre ?? configured("DIESEL_INR_PER_LITRE", 95),
     petrol: o.petrolPriceInrPerLitre ?? configured("PETROL_INR_PER_LITRE", 105),
@@ -25,6 +42,7 @@ async function evaluateEstimated(plan, routing, tolls, now) {
     spot: configured("SPOT_HIRE_INR_PER_KM", 12),
     toll: configured("TOLL_INR_PER_KM", 2),
     idle: configured("TRAFFIC_IDLE_LITRES_PER_HOUR", 1.5),
+    co2KgPerLitre: configured("CO2_KG_PER_LITRE", 2.68) || 2.68,
     emptyMileageFactor: configured("EMPTY_MILEAGE_FACTOR", 1.2) || 1.2,
     penalty: configured("DELAY_PENALTY_INR_PER_HOUR", 0),
   };
@@ -36,6 +54,7 @@ async function evaluateEstimated(plan, routing, tolls, now) {
     "Return geometry/time estimated from outbound distance/time; reverse toll and traffic not verified. Unknown return match probability uses conservative zero revenue, not a prediction.",
     "FR-001 only: synthetic history of 30 matches / 40 trips (75%) for FR-003 at ₹3,200, conditional on capacity. No booking guaranteed.",
     "Traffic fuel is incremental idling allowance from provider route delay, when available; no extra driver charge for delay already in ETA. No contractual penalty assumed unless configured.",
+    ...(staleSchedule ? ["The synthetic shipment schedule had expired; this estimate uses a fresh departure and the configured delivery allowance. This does not update or authorize the operational schedule."] : []),
     "Assumptions: " + JSON.stringify(assumptions),
   ];
   const candidates = [];
@@ -61,7 +80,7 @@ async function evaluateEstimated(plan, routing, tolls, now) {
   if(vehicles.length) for(const g of repositionVehicles) reject(plan.vehicleCandidates.find(v=>v.vehicleId===g.vehicleId),["outside_local_fleet_scope"],"unresolved");
   if (vehicles.length || repositionVehicles.length) {
     let result;
-    try { if(vehicles.length)result = await routing.getRoutes({request:plan,vehicles}); }
+    try { if(vehicles.length)result = await routing.getRoutes({request:effectivePlan,vehicles}); }
     catch (error) {
       for (const v of vehicles) reject(plan.vehicleCandidates.find(x=>x.vehicleId===v.vehicleId),[error.code || "route_provider_unavailable"],"unresolved");
     }
@@ -69,7 +88,7 @@ async function evaluateEstimated(plan, routing, tolls, now) {
     if(!vehicles.length) {
       const mobilized=await Promise.allSettled(repositionVehicles.map(async g=>{
         const v=plan.vehicleCandidates.find(x=>x.vehicleId===g.vehicleId);
-        const from={...plan,shipment:{...s,origin:v.currentHub,originCoordinates:v.coordinates,destination:s.origin,destinationCoordinates:s.originCoordinates}};
+        const from={...effectivePlan,shipment:{...s,origin:v.currentHub,originCoordinates:v.coordinates,destination:s.origin,destinationCoordinates:s.originCoordinates}};
         const inbound=await routing.getRoutes({request:from,vehicles:[g]});
         const route=inbound.groups[0].routes.filter(r=>!r.routeWarnings.includes("PEDESTRIAN_SECTION")&&!r.restrictedSections?.some(x=>!x.endpointConnector)&&
           (p.allowTollRoads||!r.tollSections.length)).sort((a,b)=>a.travelDurationMinutes-b.travelDurationMinutes)[0];
@@ -77,7 +96,7 @@ async function evaluateEstimated(plan, routing, tolls, now) {
         const depart=new Date(Date.parse(route.estimatedArrivalTimeIso)).toISOString();
         const elapsed=route.travelDurationMinutes;
         if(elapsed>=h.deliveryAllowanceMinutes||Date.parse(depart)>=Math.min(Date.parse(s.deliveryDeadlineIso),Date.parse(h.latestDeliveryDeadlineIso)))throw new Error("Mobilization exceeds allowance");
-        const adjusted={...plan,constraints:{...plan.constraints,hardConstraints:{...h,earliestDepartureIso:depart}}};
+        const adjusted={...effectivePlan,constraints:{...effectivePlan.constraints,hardConstraints:{...h,earliestDepartureIso:depart}}};
         const outbound=await routing.getRoutes({request:adjusted,vehicles:[g]});
         return {...outbound.groups[0],reposition:route};
       }));
@@ -100,6 +119,7 @@ async function evaluateEstimated(plan, routing, tolls, now) {
         if (!p.allowTollRoads && r.tollSections.length) reasons.push("toll_avoidance_conflict");
         const distance=r.distanceKm, mileage=o.mileageOverrideKmPerLitre??v.effectiveMileageKmPerLitre??assumptions.defaultMileage;
         const price=v.fuelType==="petrol"?assumptions.petrol:assumptions.diesel;
+        const emissionFactor=v.fuelType==="petrol"?configured("PETROL_CO2_KG_PER_LITRE",2.31):assumptions.co2KgPerLitre;
         const spot=v.ownershipType==="spot";
         let toll;
         try { toll=await tolls.evaluate({route:r,profile:group.truckProfile,toll:{vehicleClass:group.truckProfile.axleCount+"AxlesTruck",paymentMethod:"FASTag"}}); } catch {}
@@ -135,14 +155,18 @@ async function evaluateEstimated(plan, routing, tolls, now) {
           expectedRevenueInr:revenue,expectedReturnRevenueInr:expectedReturnRevenue,
           tripEstimate:{outboundRevenueInr:s.freightRevenueInr,returnMatchProbability:prob||null,expectedReturnRevenueInr:expectedReturnRevenue,
             outboundFuelLitres:round(baseLitres),trafficFuelLitres:trafficLitres===null?null:round(trafficLitres),
+            estimatedOutboundCo2Kg:round(baseLitres*emissionFactor),
+            estimatedTrafficCo2Kg:trafficLitres===null?null:round(trafficLitres*emissionFactor),
             emptyReturnIfUnmatchedInr:money(empty),loadedReturnIfMatchedInr:money(loaded),estimatedProfitPerKmInr:round(money(profit)/(2*(distance+repositionKm))),
-            estimatedRoundTripKm:round(2*(distance+repositionKm)),repositionKm:round(repositionKm),repositionMinutes:round(repositionMinutes),dispatchReady:false,assumptions}};
+            estimatedRoundTripKm:round(2*(distance+repositionKm)),repositionKm:round(repositionKm),repositionMinutes:round(repositionMinutes),dispatchReady:false,
+            assumptions:{...assumptions,co2KgPerLitre:emissionFactor,effectiveMileageKmPerLitre:mileage,
+              fuelType:v.fuelType==="petrol"?"petrol":"diesel"}}};
         candidates.push({...c,status:reasons.length?"infeasible":"feasible",reasons,costPaise:total,completionMinutes:duration,
           route:{...r,tollResult:toll,financialEvaluation:f}});
       }
     }
   }
-  const response=simulation(plan,{candidates,estimatedPlanning:true,disclosures},new Date(now()).toISOString());
+  const response=simulation(effectivePlan,{candidates,estimatedPlanning:true,disclosures},new Date(now()).toISOString());
   if(routing.enrichTraffic && response.recommendedStrategy){
     const selected=[response.recommendedStrategy,...response.alternatives];
     const unique=new Map();

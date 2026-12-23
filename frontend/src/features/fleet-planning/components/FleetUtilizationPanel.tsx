@@ -5,26 +5,35 @@ import { FLEET_TRUCK_ISOMETRIC_LABEL } from '../visualization/truckPreviewSvg';
 export interface FleetUtilizationItem {
   vehicleId: string;
   ownershipType: 'leased' | 'spot';
+  strategyLabel?: 'Hybrid' | 'Leased' | 'Spot';
   assignedCargoKg: number;
   payloadCapacityKg: number;
   utilizationPercent?: number;
   eligibilityLabel: string;
+  mileageKmPerLitre?: number | null;
+  estimatedFuelLitres?: number | null;
+  estimatedTripCostInr?: number | null;
+  estimatedTripProfitInr?: number | null;
+  estimatedTripCosts?: readonly { name: string; valueInr: number | null; note: string }[];
 }
 
 export interface FleetUtilizationPanelProps {
   activeVehicle: FleetUtilizationItem | null;
   previewImageUrl?: string | null;
   isSimulated: boolean;
+  isEstimated?: boolean;
+  isPreview?: boolean;
 }
 
 /**
- * Compact glassmorphic Fleet Utilization card displaying real assigned cargo / capacity
- * (never hardcodes 80%!) plus an explicit warning if cargo exceeds capacity.
+ * Compact utilization card displaying assigned cargo / capacity and flagging overloads.
  */
 export function FleetUtilizationPanel({
   activeVehicle,
   previewImageUrl,
   isSimulated,
+  isEstimated = false,
+  isPreview = false,
 }: FleetUtilizationPanelProps) {
   const rawUtilPercent =
     activeVehicle?.utilizationPercent ?? (activeVehicle && activeVehicle.payloadCapacityKg > 0
@@ -43,7 +52,7 @@ export function FleetUtilizationPanel({
           Fleet Utilization
         </h3>
         <span className="text-[10.5px] font-medium text-[#647780]">
-          {isSimulated ? 'Simulated allocation' : 'Candidate preview'}
+          {isEstimated ? 'Demo Estimates · Synthetic fleet' : isSimulated ? 'Simulated allocation' : 'Candidate preview'}
         </span>
       </div>
 
@@ -65,6 +74,11 @@ export function FleetUtilizationPanel({
                     ({activeVehicle.ownershipType})
                   </span>
                 </p>
+                {activeVehicle.strategyLabel && (
+                  <p className="mt-0.5 text-[10px] text-slate-500">
+                    Fleet strategy: {activeVehicle.strategyLabel}
+                  </p>
+                )}
                 <p className="mt-0.5 text-xs font-semibold text-[#10242d]">
                   {formatWeightTonnes(activeVehicle.assignedCargoKg)} /{' '}
                   {formatWeightTonnes(activeVehicle.payloadCapacityKg)}
@@ -95,6 +109,36 @@ export function FleetUtilizationPanel({
                   {rawUtilPercent}%
                 </span>
               </div>
+              <p className="text-[10px] text-slate-600">
+                {Math.max(0, activeVehicle.payloadCapacityKg - activeVehicle.assignedCargoKg).toLocaleString('en-IN')} kg remaining
+                {activeVehicle.mileageKmPerLitre != null && <> · {activeVehicle.mileageKmPerLitre} km/L</>}
+                {activeVehicle.estimatedFuelLitres != null && <> · {activeVehicle.estimatedFuelLitres.toFixed(1)} L trip fuel</>}
+              </p>
+              {(activeVehicle.estimatedTripCostInr != null || activeVehicle.estimatedTripProfitInr != null) && (
+                <div className="text-[10px] font-medium text-slate-700">
+                  <p>
+                    {isPreview ? 'Est. outbound cost' : isEstimated ? 'Est. trip cost' : 'Modeled trip cost'}
+                    {' '}{activeVehicle.estimatedTripCostInr == null ? '—' : `₹${activeVehicle.estimatedTripCostInr.toLocaleString('en-IN')}`}
+                    {' · '}{isEstimated ? 'Est. profit' : 'Est. contribution'}
+                    {' '}{activeVehicle.estimatedTripProfitInr == null ? '—' : `₹${activeVehicle.estimatedTripProfitInr.toLocaleString('en-IN')}`}
+                  </p>
+                  {activeVehicle.estimatedTripCosts && (
+                    <details className="mt-1">
+                      <summary className="cursor-pointer font-semibold text-[#087568]">Trip cost breakdown</summary>
+                      <ul className="mt-1 grid grid-cols-2 gap-x-3 gap-y-0.5">
+                        {activeVehicle.estimatedTripCosts.map((cost) => (
+                          <li key={cost.name} className="flex justify-between gap-2">
+                            <span>{cost.name}</span>
+                            <span className="font-mono">
+                              {cost.valueInr === null ? cost.note : `₹${cost.valueInr.toLocaleString('en-IN')}`}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
+                </div>
+              )}
               {isOverloaded ? (
                 <p className="flex items-center gap-1 text-[10px] font-semibold text-[#dc2626]">
                   <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />

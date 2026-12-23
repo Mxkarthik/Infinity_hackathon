@@ -59,9 +59,11 @@ export interface SimulatedStrategy {
   tripEstimate?: {
     outboundRevenueInr: number; returnMatchProbability: number | null; expectedReturnRevenueInr: number;
     outboundFuelLitres: number; trafficFuelLitres: number | null; emptyReturnIfUnmatchedInr: number;
+    estimatedOutboundCo2Kg: number; estimatedTrafficCo2Kg: number | null;
     loadedReturnIfMatchedInr: number; estimatedProfitPerKmInr: number; estimatedRoundTripKm: number; repositionKm?: number; repositionMinutes?: number;
-    dispatchReady: false; assumptions: Record<string, number>;
+    dispatchReady: false; assumptions: Record<string, number | string>;
   };
+  estimatedCo2Kg?: number | null;
   dispatchReady?: false;
   financialEvaluation?: FinancialEvidence;
   completionDurationMinutes?: number;
@@ -235,6 +237,10 @@ export interface RoutingProviderRoute {
   isRecommended?: boolean;
   trafficDelayMinutes?: number | null;
   estimatedArrivalTimeIso?: string;
+  estimatedFuelLitres?: number | null;
+  estimatedCo2Kg?: number | null;
+  estimatedTrafficFuelLitres?: number | null;
+  estimatedTrafficCo2Kg?: number | null;
   source: string;
   profile: string;
   isTruckVerified: false;

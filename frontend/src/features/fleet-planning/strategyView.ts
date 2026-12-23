@@ -51,6 +51,10 @@ export function candidateRoute(candidate: SimulatedStrategy | null) {
     routes: [{ routeId: candidate.routeId, geometry, distanceKm: candidate.distanceKm,
       durationMinutes: candidate.travelDurationMinutes, trafficSegments: candidate.trafficSegments, flowStatus:candidate.flowStatus,
       trafficExpiresAtIso: candidate.trafficExpiresAtIso, estimatedCostInr: candidate.modeledExpenditureInr, trafficDelayMinutes: candidate.trafficDelayMinutes,
+      estimatedFuelLitres:candidate.tripEstimate?.outboundFuelLitres ?? null,
+      estimatedCo2Kg:candidate.tripEstimate?.estimatedOutboundCo2Kg ?? candidate.estimatedCo2Kg ?? null,
+      estimatedTrafficFuelLitres:candidate.tripEstimate?.trafficFuelLitres ?? null,
+      estimatedTrafficCo2Kg:candidate.tripEstimate?.estimatedTrafficCo2Kg ?? null,
       estimatedArrivalTimeIso: candidate.estimatedArrivalTimeIso ?? undefined, source: candidate.routeProvider ?? 'strategy',
       profile: 'truck', isTruckVerified: false, label: candidate.label }],
   };
@@ -94,6 +98,13 @@ export function expenseRows(strategy: SimulatedStrategy) {
       const value = lines ? (typeof line === 'number' && Number.isSafeInteger(line) ? line / 100 : null)
         : covered ? null : legacy[key] ?? null;
       const note = covered ? 'Included in spot quote' : line === 'not_applicable' ? 'Not applicable' : 'Unavailable';
-      return { name, color, value, note };
+      return {
+        name: key === 'spotQuotation' && strategy.tripEstimate && strategy.ownershipType === 'spot'
+          ? 'Estimated spot hire'
+          : name,
+        color,
+        value,
+        note,
+      };
     });
 }

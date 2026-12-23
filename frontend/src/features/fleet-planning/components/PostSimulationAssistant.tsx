@@ -60,6 +60,9 @@ function AssistantView({
   const [textDraft, setTextDraft] = useState('');
 
   const rec = simulationResponse.recommendedStrategy;
+  const ecoRoute = [rec, ...simulationResponse.alternatives]
+    .filter((strategy) => strategy?.tripEstimate && strategy.estimatedCo2Kg != null)
+    .sort((a, b) => (a?.estimatedCo2Kg ?? Infinity) - (b?.estimatedCo2Kg ?? Infinity))[0];
   const isBusy = voiceBusy(voice.status);
   const isRecording = voice.recorder.isRecording;
   const isSpeaking = voice.status === 'speaking';
@@ -202,6 +205,16 @@ function AssistantView({
                   {rec.travelDurationMinutes} min)
                 </span>
               </li>
+              {rec.tripEstimate && <li className="flex items-start gap-1.5">
+                <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
+                <span>
+                  Estimated direct CO₂: <strong>{rec.tripEstimate.estimatedOutboundCo2Kg.toFixed(1)} kg</strong>
+                  {ecoRoute && <> · Lowest-emission option: <strong>{ecoRoute.vehicleId}</strong> ({ecoRoute.tripEstimate?.estimatedOutboundCo2Kg.toFixed(1)} kg)</>}
+                </span>
+              </li>}
+              {rec.tripEstimate && rec.trafficDelayMinutes != null && <li className="text-[10px] text-slate-500">
+                TomTom delay {rec.trafficDelayMinutes.toFixed(0)} min · modeled traffic fuel {rec.tripEstimate.trafficFuelLitres?.toFixed(2) ?? 'unavailable'} L.
+              </li>}
               <li className="flex items-start gap-1.5">
                 <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#059669]" aria-hidden="true" />
                 <span>
@@ -234,7 +247,7 @@ function AssistantView({
           {rec?.tripEstimate && <div className="mt-2 text-[11px] text-slate-700">
             <strong>Why this route?</strong>
             <p>{simulationResponse.decisionExplanation?.summary}</p>
-            {simulationResponse.decisionExplanation?.supportingInsights.slice(1,3).map(t=><p key={t}>{t}</p>)}
+            {simulationResponse.decisionExplanation?.supportingInsights.map(t=><p key={t}>{t}</p>)}
             {rec.estimatedContributionInr<0 && <p className="text-red-700 font-semibold">Loss-making estimate. Review freight price, return load or hire costs before proceeding.</p>}
           </div>}
         </div>

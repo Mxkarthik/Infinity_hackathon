@@ -37,9 +37,23 @@ export interface AppEnvConfig {
   readonly voiceApiUrl: string;
   readonly isDemoMode: boolean;
   readonly trafficThresholds: {green:number;yellow:number};
+  readonly co2KgPerLitre: number;
+  readonly planningPreviewAssumptions: {
+    defaultMileageKmPerLitre: number;
+    maintenanceInrPerKm: number;
+    leaseInrPerKm: number;
+    spotHireInrPerKm: number;
+    tollInrPerKm: number;
+    trafficIdleLitresPerHour: number;
+  };
 }
 
 const LEGACY_LIBERTY_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
+
+function nonnegativeEnv(value: string | undefined, fallback: number): number {
+  const parsed = Number(value);
+  return value !== undefined && Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
+}
 
 function resolveLightMapStyleUrl(rawValue: string | undefined): string {
   const trimmed = rawValue?.trim();
@@ -51,10 +65,20 @@ function resolveLightMapStyleUrl(rawValue: string | undefined): string {
 
 const configuredGreen=Number(import.meta.env.VITE_TRAFFIC_GREEN_RATIO??0.8);
 const configuredYellow=Number(import.meta.env.VITE_TRAFFIC_YELLOW_RATIO??0.5);
+const configuredCo2=Number(import.meta.env.VITE_CO2_KG_PER_LITRE??2.68);
 const trafficThresholds=configuredYellow>=0&&configuredGreen<=1&&configuredGreen>configuredYellow?
   {green:configuredGreen,yellow:configuredYellow}:{green:0.8,yellow:0.5};
 export const envConfig: AppEnvConfig = {
   trafficThresholds,
+  co2KgPerLitre:Number.isFinite(configuredCo2)&&configuredCo2>0?configuredCo2:2.68,
+  planningPreviewAssumptions: {
+    defaultMileageKmPerLitre: nonnegativeEnv(import.meta.env.VITE_PLANNING_MILEAGE_KM_PER_LITRE, 5) || 5,
+    maintenanceInrPerKm: nonnegativeEnv(import.meta.env.VITE_PLANNING_MAINTENANCE_INR_PER_KM, 2.5),
+    leaseInrPerKm: nonnegativeEnv(import.meta.env.VITE_PLANNING_LEASE_INR_PER_KM, 4),
+    spotHireInrPerKm: nonnegativeEnv(import.meta.env.VITE_PLANNING_SPOT_HIRE_INR_PER_KM, 12),
+    tollInrPerKm: nonnegativeEnv(import.meta.env.VITE_PLANNING_TOLL_INR_PER_KM, 2),
+    trafficIdleLitresPerHour: nonnegativeEnv(import.meta.env.VITE_PLANNING_TRAFFIC_IDLE_LITRES_PER_HOUR, 1.5),
+  },
   strategyExecution: import.meta.env.VITE_STRATEGY_EXECUTION === 'mock' ? 'mock' : 'backend',
   apiBaseUrl: DEFAULT_API_BASE_URL,
   dataMode: resolveDataMode(import.meta.env.VITE_DATA_MODE),

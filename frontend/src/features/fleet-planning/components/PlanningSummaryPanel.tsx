@@ -1,4 +1,4 @@
-import { IndianRupee, PackageCheck, TrendingUp, Truck } from 'lucide-react';
+import { IndianRupee, Leaf, PackageCheck, TrendingUp, Truck } from 'lucide-react';
 import { formatCurrencyInr, formatWeightTonnes, PLACEHOLDER_VALUE } from '@/utils';
 
 export interface PlanningSummaryPanelProps {
@@ -10,6 +10,12 @@ export interface PlanningSummaryPanelProps {
   estimatedContributionInr: number | null;
   isSimulated: boolean;
   isEstimated?: boolean;
+  isPreview?: boolean;
+  selectedVehicleLabel?: string | null;
+  selectedRouteLabel?: string | null;
+  contributionMarginPercent?: number | null;
+  estimatedCo2Kg?: number | null;
+  costRows?: readonly { name: string; value: number | null; note: string }[];
 }
 
 /**
@@ -23,7 +29,8 @@ export function PlanningSummaryPanel({
   estimatedRevenueInr,
   modeledExpenditureInr,
   estimatedContributionInr,
-  isSimulated, isEstimated,
+  isSimulated, isEstimated, isPreview = false, selectedVehicleLabel = null, selectedRouteLabel = null,
+  contributionMarginPercent = null, estimatedCo2Kg = null, costRows = [],
 }: PlanningSummaryPanelProps) {
   const items = [
     {
@@ -33,13 +40,13 @@ export function PlanningSummaryPanel({
       accent: 'text-[#10242d]',
     },
     {
-      label: 'Modeled Fleet',
-      value: allocatedFleetCount !== null ? String(allocatedFleetCount) : PLACEHOLDER_VALUE,
+      label: 'Selected Vehicle',
+      value: selectedVehicleLabel ?? (allocatedFleetCount !== null ? `${allocatedFleetCount} vehicle` : PLACEHOLDER_VALUE),
       icon: Truck,
       accent: 'text-[#10242d]',
     },
     {
-      label: 'Est. Contribution',
+      label: isEstimated ? 'Est. Profit' : 'Est. Contribution',
       value:
         estimatedContributionInr !== null
           ? formatCurrencyInr(estimatedContributionInr)
@@ -53,6 +60,12 @@ export function PlanningSummaryPanel({
       icon: IndianRupee,
       accent: 'text-[#10242d]',
     },
+    {
+      label: 'Est. CO₂',
+      value: estimatedCo2Kg !== null ? `${estimatedCo2Kg.toFixed(1)} kg` : PLACEHOLDER_VALUE,
+      icon: Leaf,
+      accent: 'text-[#087568]',
+    },
   ] as const;
 
   return (
@@ -65,13 +78,15 @@ export function PlanningSummaryPanel({
           Planning Summary
         </h3>
         <span className="text-[10.5px] font-medium text-[#647780]">
-          {isSimulated && modeledExpenditureInr !== null
-            ? `Exp. ${formatCurrencyInr(modeledExpenditureInr)}`
+          {isPreview
+            ? 'Pre-simulation · Demo Estimate'
+            : isSimulated && modeledExpenditureInr !== null
+            ? `${isEstimated ? 'Demo · ' : ''}Exp. ${formatCurrencyInr(modeledExpenditureInr)}`
             : 'Pre-simulation'}
         </span>
       </div>
 
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         {items.map(({ label, value, icon: Icon, accent }) => (
           <div
             key={label}
@@ -90,8 +105,31 @@ export function PlanningSummaryPanel({
 
       <p className="mt-2 text-[9.5px] text-[#647780]">
         {utilizationPercent !== null ? `${utilizationPercent}% payload utilization · ` : ''}
-        {isEstimated?'Estimated round-trip contribution includes modeled lease/hire and probability-weighted return costs. Not dispatch-ready.':'Estimated contribution covers incremental costs only. Fixed lease expenditure is separate.'}
+        {isPreview
+          ? 'Outbound-only demo estimate. Return costs/revenue and dispatch verification are not included.'
+          : isEstimated?'Estimated round-trip contribution includes modeled lease/hire and probability-weighted return costs. Not dispatch-ready.':'Estimated contribution covers incremental costs only. Fixed lease expenditure is separate.'}
       </p>
+      {(selectedRouteLabel || contributionMarginPercent !== null || costRows.length > 0) && (
+        <div className="mt-2 space-y-1 text-[10px] text-slate-600">
+          <p>
+            {selectedRouteLabel && <>Route {selectedRouteLabel} · </>}
+            {contributionMarginPercent !== null && `${contributionMarginPercent.toFixed(1)}% margin`}
+          </p>
+          {costRows.length > 0 && (
+            <details>
+              <summary className="cursor-pointer font-semibold text-[#087568]">Cost breakdown · {isEstimated ? 'Demo Estimates' : 'Modeled'}</summary>
+              <ul className="mt-1 grid grid-cols-2 gap-x-3 gap-y-0.5">
+                {costRows.map((row) => (
+                  <li key={row.name} className="flex justify-between gap-2">
+                    <span>{row.name}</span>
+                    <span className="font-mono">{row.value === null ? row.note : formatCurrencyInr(row.value)}</span>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </div>
+      )}
     </section>
   );
 }

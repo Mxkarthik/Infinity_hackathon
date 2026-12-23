@@ -63,13 +63,18 @@ function explain(row, action) {
   switch (action.intent) {
     case "expenses": return c.tripEstimate ? "Estimated round-trip expense ₹"+c.modeledExpenditureInr+". Fuel "+expense("fuel")+", traffic fuel "+expense("trafficFuel")+", toll "+expense("toll")+", driver "+expense("driver")+", handling "+expense("handling")+", maintenance "+expense("maintenance")+", lease "+expense("lease")+", spot hire "+expense("spotQuotation")+", expected empty return "+expense("emptyReturn")+", expected loaded return "+expense("loadedReturn")+", delay penalties "+expense("delayPenalty")+". Scenario assumptions only; not dispatch-ready." : "Fuel " + expense("fuel") + ". Toll " + expense("toll") + ".";
     case "contribution": return "Estimated transportation contribution is ₹" + c.estimatedContributionInr +
-      (c.tripEstimate ? ". This includes modeled round-trip costs and expected return revenue, not verified net business profit or dispatch authorization." : ". This excludes committed costs and is not net business profit.");
-    case "route": return c.distanceKm + " km with an estimated travel time of " + c.travelDurationMinutes + " minutes.";
+      (c.tripEstimate ? ". This is the most profitable feasible option in this estimate and includes modeled round-trip costs and expected return revenue, not verified net business profit or dispatch authorization. " +
+        (r.decisionExplanation?.supportingInsights.find(text=>text.startsWith("Lowest estimated direct emissions:")) ?? "") :
+        ". This excludes committed costs and is not net business profit.");
+    case "route": return c.distanceKm + " km with an estimated travel time of " + c.travelDurationMinutes + " minutes. " +
+      (r.decisionExplanation?.supportingInsights ?? []).join(" ");
     case "check_duration": return "The selected plan takes " + c.completionDurationMinutes +
       " minutes including handling. It " + (c.completionDurationMinutes <= action.minutes ? "meets" : "exceeds") +
       " the requested " + action.minutes + " minutes. Other routes were not recalculated.";
     case "alternatives": return r.alternatives.length ? r.alternatives.slice(0,4)
-      .map(v => v.vehicleId + ", " + v.distanceKm + " km, ₹" + v.modeledExpenditureInr + ".").join(" ") :
+      .map(v => v.vehicleId + ", " + v.distanceKm + " km, ₹" + v.modeledExpenditureInr +
+        (v.tripEstimate ? ", estimated profit ₹" + v.estimatedContributionInr + ", margin " +
+          v.contributionMarginPercent + "%, direct CO2 " + v.tripEstimate.estimatedOutboundCo2Kg + " kg." : ".")).join(" ") :
       "No other eligible alternative was established.";
     case "uncertainty": return [failures,...r.warnings.map(w => w.message),...c.routeWarnings]
       .filter(Boolean).join(" ") || "No additional warnings recorded. Travel times remain estimates.";

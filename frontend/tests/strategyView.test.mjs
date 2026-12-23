@@ -1,13 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {candidateRoute, expenseRows, strategyView} from '../src/features/fleet-planning/strategyView.ts';
+import {computeEcoImpactMetrics} from '../src/features/fleet-planning/ecoImpact.ts';
 import {formatCurrencyInr} from '../src/utils/format.ts';
+import {estimateDemoRoutes} from '../src/features/fleet-planning/planningPreview.ts';
+import {MOCK_FLEET_VEHICLES} from '../src/services/mocks/fleet.mock.ts';
 
 // Synthetic candidates only. IDs intentionally sort in the opposite order to backend rank.
 function fixture(strategyId = 'Z', cost = 3050) {
   const routeId = 'route-' + strategyId;
   return {
-    strategyId, routeId, vehicleId: 'truck-' + strategyId, ownershipType: 'leased',
+    strategyId, routeId, vehicleId: 'truck-' + strategyId, label: 'Route ' + strategyId, ownershipType: 'leased',
     feasibilityStatus: 'feasible', costBreakdown: {}, modeledExpenditureInr: cost,
     estimatedContributionInr: 1450, contributionMarginPercent: 32.22, costPerTonneInr: 381.25,
     capacityUtilizationPercent: 80, deliveryTimeSlackMinutes: 30, freightRevenueInr: 4500,
@@ -119,4 +122,83 @@ test('switching selected route promotes actual alternative without changing back
   assert.notEqual(selected[1].role,'optimized');
   assert.equal(selected[1].route.routeId,original.routeId);
   assert.equal(selected[1].route.isRecommended,true);
+});
+
+test('eco impact uses direct distance and mileage, and never invents a comparison route',()=>{
+  const primary=fixture('Z');
+  Object.assign(primary,{estimatedCo2Kg:53.6,tripEstimate:{
+    outboundFuelLitres:20,trafficFuelLitres:1,estimatedOutboundCo2Kg:53.6,estimatedTrafficCo2Kg:2.68,
+    assumptions:{effectiveMileageKmPerLitre:5,fuelType:'diesel',co2KgPerLitre:2.68},
+  }});
+  const alternative=fixture('A');
+  Object.assign(alternative,{distanceKm:110,estimatedCo2Kg:58.96,tripEstimate:{
+    outboundFuelLitres:22,trafficFuelLitres:null,estimatedOutboundCo2Kg:58.96,estimatedTrafficCo2Kg:null,
+    assumptions:{effectiveMileageKmPerLitre:5,fuelType:'diesel',co2KgPerLitre:2.68},
+  }});
+  const routes=rankedRoutes([primary,alternative],primary);
+  const metrics=computeEcoImpactMetrics({recommendedStrategy:primary,routingResult:routes,
+    selectedOsrmRouteId:primary.routeId,co2KgPerLitre:2.68});
+  assert.equal(metrics.estimatedDirectCo2Kg,53.6);
+  assert.equal(metrics.estimatedTrafficCo2Kg,2.68);
+  assert.equal(metrics.routeComparisons.find(route=>route.routeId===alternative.routeId).isLowestEmission,false);
+
+  const single=computeEcoImpactMetrics({recommendedStrategy:primary,
+    routingResult:rankedRoutes([primary],primary),selectedOsrmRouteId:primary.routeId});
+  assert.equal(single.co2SavedKg,0);
+  assert.equal(single.reductionPercent,0);
+  assert.equal(single.comparisonBaselineLabel,'No alternative route available');
+});
+
+test('synthetic FR-003 route preview shows detailed costs and never overloads a vehicle',()=>{
+  const shipment={
+    shipmentId:'FR-003',sourceMode:'existing_freight',origin:'Visakhapatnam',destination:'Anakapalli',
+    confirmedCargoKg:6000,freightRevenueInr:3200,loadingUnloadingMinutes:30,isSynthetic:true,
+  };
+  const estimates=estimateDemoRoutes({
+    routes:[
+      {routeId:'short',label:'TomTom route preview',distanceKm:25.8,durationMinutes:43,trafficDelayMinutes:0},
+      {routeId:'long',label:'Alternative 1',distanceKm:32.1,durationMinutes:69,trafficDelayMinutes:12},
+      {routeId:'unknown-traffic',label:'Alternative 2',distanceKm:48.9,durationMinutes:83},
+    ],
+    vehicles:MOCK_FLEET_VEHICLES,shipment,vehicleSelectionMode:'automatic',
+    operationalCosts:{
+      dieselPriceInrPerLitre:95,petrolPriceInrPerLitre:105,mileageOverrideKmPerLitre:null,
+      driverVariableCostInrPerHour:200,loadingAndHandlingInr:300,
+      tollCost:{status:'pending_route_evaluation',amountInr:null},
+      maintenanceCost:{status:'unknown',amountInr:null},
+      fixedLeaseCost:{status:'tracked_separately',amountInr:null},isFuelPriceIllustrative:true,
+    },
+    deliveryAllowanceMinutes:150,allowTollRoads:true,
+    assumptions:{
+      defaultMileageKmPerLitre:5,maintenanceInrPerKm:2.5,leaseInrPerKm:4,
+      spotHireInrPerKm:12,tollInrPerKm:2,trafficIdleLitresPerHour:1.5,co2KgPerLitre:2.68,
+    },
+  });
+  assert.equal(estimates.length,3);
+  assert.equal(estimates[0].vehicleId,'LT-003');
+  assert.equal(estimates[0].utilizationPercent,40);
+  assert.equal(estimates[0].isRecommended,true);
+  assert.equal(estimates[0].costs.length,7);
+  assert.ok(estimates[0].expenditureInr > 0);
+  assert.equal(estimates[1].trafficFuelLitres,0.3);
+  assert.equal(estimates[1].isRecommended,false);
+  assert.equal(estimates[2].costs[1].valueInr,null);
+  assert.equal(estimates[2].costs[1].note,'Unavailable · excluded');
+  assert.deepEqual(estimateDemoRoutes({
+    routes:[{routeId:'short',label:'Route',distanceKm:25.8,durationMinutes:43}],
+    vehicles:MOCK_FLEET_VEHICLES,shipment:{...shipment,confirmedCargoKg:16000},
+    vehicleSelectionMode:'automatic',
+    operationalCosts:{
+      dieselPriceInrPerLitre:95,petrolPriceInrPerLitre:105,mileageOverrideKmPerLitre:null,
+      driverVariableCostInrPerHour:200,loadingAndHandlingInr:300,
+      tollCost:{status:'pending_route_evaluation',amountInr:null},
+      maintenanceCost:{status:'unknown',amountInr:null},
+      fixedLeaseCost:{status:'tracked_separately',amountInr:null},isFuelPriceIllustrative:true,
+    },
+    deliveryAllowanceMinutes:150,allowTollRoads:true,
+    assumptions:{
+      defaultMileageKmPerLitre:5,maintenanceInrPerKm:2.5,leaseInrPerKm:4,
+      spotHireInrPerKm:12,tollInrPerKm:2,trafficIdleLitresPerHour:1.5,co2KgPerLitre:2.68,
+    },
+  }),[]);
 });

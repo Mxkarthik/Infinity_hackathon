@@ -172,7 +172,7 @@ export function EcoImpactPopup({
       <div className="mt-3 flex items-center justify-between gap-3 rounded-[16px] border border-[#a7f3d0]/70 bg-white/65 px-3.5 py-2.5 shadow-xs">
         <div>
           <span className="text-[10px] font-semibold tracking-wide text-[#047857] uppercase">
-            CO₂ Avoided
+          Emissions saved
           </span>
           <div className="font-display mt-0.5 flex items-baseline gap-1">
             <span className="text-2xl font-extrabold tracking-tight text-[#064e3b]">
@@ -212,6 +212,14 @@ export function EcoImpactPopup({
             -{metrics.reductionPercent}%
           </span>
         </div>
+      </div>
+
+      <div className="mt-2 rounded-[12px] border border-white/80 bg-white/60 px-2.5 py-2 text-[10px] text-slate-600">
+        <p><strong>{metrics.routeComparisons.find((route) => route.isSelected)?.distanceKm ?? '—'} km</strong> · {metrics.routeComparisons.find((route) => route.isSelected)?.fuelLitres.toFixed(1) ?? '—'} L estimated fuel</p>
+        <p>Direct emissions: <strong>{metrics.estimatedDirectCo2Kg.toFixed(1)} kg CO₂</strong>
+          {metrics.estimatedTrafficCo2Kg !== null && <> · Traffic increment: {metrics.estimatedTrafficCo2Kg.toFixed(1)} kg</>}
+        </p>
+        {metrics.routeComparisons.find((route) => route.isSelected)?.isLowestEmission && <p className="font-semibold text-emerald-800">Lowest-emission feasible route</p>}
       </div>
 
       {/* Compact 2x2 Statistical Grid */}
@@ -261,8 +269,8 @@ export function EcoImpactPopup({
                   >
                     {item.label}
                   </span>
-                  <span className="shrink-0 font-mono text-[10px] font-semibold text-[#0f172a]">
-                    {item.co2Kg.toFixed(1)} kg
+                  <span className="shrink-0 font-mono text-[10px] font-semibold text-[#0f172a]" title="Direct route emissions; supported traffic fuel is shown separately">
+                    {item.co2Kg.toFixed(1)} kg{item.trafficCo2Kg !== null ? ` + ${item.trafficCo2Kg.toFixed(1)} traffic` : ''}
                   </span>
                 </div>
                 <div className="mt-0.5 h-1.5 w-full overflow-hidden rounded-full bg-[#e2e8f0]/80">

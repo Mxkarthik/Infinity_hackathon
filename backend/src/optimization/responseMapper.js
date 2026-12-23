@@ -41,6 +41,7 @@ function strategy(c, revenue) {
         !f.tripEstimate && c.ownershipType === "leased" ? ["Committed lease tracked separately"] : [],
     },
     estimatedContributionInr: f.estimatedContributionInr, contributionMarginPercent: f.contributionMarginPercent,
+    estimatedCo2Kg: f.tripEstimate?.estimatedOutboundCo2Kg ?? null,
     capacityUtilizationPercent: f.capacityUtilizationPercent, costPerTonneInr: f.costPerTonneInr,
     deliveryTimeSlackMinutes: f.deliveryTimeSlackMinutes, feasibilityStatus: "feasible", constraintViolations: [],
     dataProvenance: [r.provider, r.retrievedAtIso, c.source, r.tollResult.source].join(" · "),
@@ -135,12 +136,33 @@ function simulation(plan, batch, generatedAtIso) {
     methodologyNote: "Compare integer paise, then total completion minutes, then stable candidate ID.",
   };
   if (estimated) {
+    const lowestEmission = eligible
+      .filter(c => Number.isFinite(c.route.financialEvaluation.tripEstimate?.estimatedOutboundCo2Kg))
+      .reduce((best, c) => !best || c.route.financialEvaluation.tripEstimate.estimatedOutboundCo2Kg <
+        best.route.financialEvaluation.tripEstimate.estimatedOutboundCo2Kg ? c : best, null);
+    const estimateInsights = [];
     response.decisionExplanation.supportingInsights=[
       best.vehicleId+" · estimated contribution ₹"+winner.estimatedContributionInr+" at "+winner.contributionMarginPercent+"% margin.",
       "Expected return revenue ₹"+best.route.financialEvaluation.expectedReturnRevenueInr+"; delivery slack "+Math.round(best.route.financialEvaluation.deliveryTimeSlackMinutes)+" min.",
+      "Synthetic vehicle payload "+plan.shipment.confirmedCargoKg+" / "+best.vehicleCapacityKg+" kg ("+
+        winner.capacityUtilizationPercent+"% utilized); increasing cargo recalculates capacity feasibility.",
       others.length ? "Next option has ₹"+moneyDifference(best,others[0])+" lower expected contribution." : "No other planning-feasible option established.",
       "Synthetic fleet and estimated expenses; not authorized for dispatch."
     ];
+    if (lowestEmission) estimateInsights.push("Lowest estimated direct emissions: "+
+      lowestEmission.route.financialEvaluation.tripEstimate.estimatedOutboundCo2Kg+" kg CO₂ on "+
+      lowestEmission.vehicleId+" / "+lowestEmission.routeId+"; the most profitable option remains "+
+      best.vehicleId+" / "+best.routeId+".");
+    const trafficFuel = best.route.financialEvaluation.tripEstimate.trafficFuelLitres;
+    const trafficCostPaise = best.route.financialEvaluation.linesPaise.trafficFuel;
+    if (trafficFuel !== null && Number.isFinite(trafficFuel)) {
+      estimateInsights.push("TomTom reported "+(best.route.trafficDelayMinutes ?? 0)+
+        " min traffic delay; the modeled idle allowance adds "+trafficFuel+" L and ₹"+
+        (typeof trafficCostPaise === "number" ? paiseToInr(trafficCostPaise) : 0)+" fuel cost.");
+    } else {
+      estimateInsights.push("Traffic-related incremental fuel is unavailable because the provider did not return a route delay.");
+    }
+    response.decisionExplanation.supportingInsights.push(...estimateInsights);
     response.decisionExplanation.methodologyNote="Maximize expected round-trip contribution subject to modeled payload and deadlines; unresolved clearance is not operational approval.";
   }
   return response;

@@ -231,6 +231,7 @@ export function PlanningMapWorkspace({
             dieselPriceInrPerLitre,
             mileageKmPerLitre,
             confirmedCargoKg: shipment.confirmedCargoKg,
+            co2KgPerLitre: envConfig.co2KgPerLitre,
           })
         : null,
     [
@@ -532,6 +533,11 @@ export function PlanningMapWorkspace({
             leafBtn.type = 'button';
             leafBtn.className = 'fp-eco-leaf-btn fp-eco-leaf-breathe';
             leafBtn.style.pointerEvents = 'auto';
+            leafBtn.style.width = 'auto';
+            leafBtn.style.height = '34px';
+            leafBtn.style.gap = '4px';
+            leafBtn.style.padding = '4px 8px';
+            leafBtn.style.whiteSpace = 'nowrap';
             leafBtn.setAttribute('aria-label', 'View Eco Impact Intelligence');
             leafBtn.setAttribute('title', 'Route Sustainability & Eco Impact');
             const leafImg = document.createElement('img');
@@ -542,6 +548,12 @@ export function PlanningMapWorkspace({
             leafImg.style.objectFit = 'contain';
             leafImg.style.pointerEvents = 'none';
             leafBtn.appendChild(leafImg);
+            const emissions = document.createElement('span');
+            emissions.textContent = `${ecoMetrics.estimatedDirectCo2Kg.toFixed(1)} kg CO₂`;
+            emissions.style.fontSize = '10px';
+            emissions.style.fontWeight = '700';
+            emissions.style.color = '#065f46';
+            leafBtn.appendChild(emissions);
             leafBtn.addEventListener('click', (ev) => {
               ev.stopPropagation();
               const projected = map.project([mid[0], mid[1]]);
