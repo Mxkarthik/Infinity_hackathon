@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import authHandler from '../netlify/functions/demo-auth.mjs';
-import proxyHandler from '../netlify/functions/demo-api.mjs';
+import * as authFunction from '../api/demo-auth.mjs';
+import * as proxyFunction from '../api/demo-proxy.mjs';
+
+const authHandler = (request) => authFunction[request.method](request);
+const proxyHandler = (request) => proxyFunction[request.method](request);
 
 const authEnvKeys = [
   'DEMO_ACCESS_EMAIL',
@@ -53,6 +56,7 @@ test('hosted demo authentication issues a protected session and enforces same-or
   configureEnv(t);
   const { response, payload, cookie } = await login();
   assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type'), /application\/json/);
   assert.match(response.headers.get('set-cookie'), /HttpOnly; Secure; SameSite=Strict/);
   assert.equal(payload.session.isDemo, true);
   assert.equal(typeof payload.csrfToken, 'string');
@@ -113,6 +117,7 @@ test('hosted proxy enforces the session, CSRF, route allowlist and server-only b
 
   const allowed = await invoke(`/api/v1/strategies/${strategyId}`, { csrfToken: payload.csrfToken });
   assert.equal(allowed.status, 200);
+  assert.match(allowed.headers.get('content-type'), /application\/json/);
   assert.equal(upstream.url, `https://backend.example.test/api/v1/strategies/${strategyId}`);
   assert.equal(upstream.init.headers.get('Authorization'), `Bearer ${process.env.STRATEGY_PROXY_TOKEN}`);
   assert.doesNotMatch(await allowed.text(), /test-server-proxy-token/);

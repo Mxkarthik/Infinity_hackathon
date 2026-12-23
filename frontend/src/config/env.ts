@@ -5,6 +5,7 @@ const DEFAULT_MAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/positron';
 const DEFAULT_MAP_DARK_STYLE_URL = 'https://tiles.openfreemap.org/styles/dark';
 const DEFAULT_ROUTING_BASE_URL = 'https://router.project-osrm.org';
 const DEFAULT_LOCAL_BACKEND_URL = 'http://localhost:4000';
+const DEFAULT_PRODUCTION_BACKEND_URL = 'https://infinity-hackathon-1.onrender.com';
 
 function resolveDataMode(rawValue: string | undefined): DataSourceMode {
   return rawValue === 'api' ? 'api' : 'mock';
@@ -90,7 +91,7 @@ function resolveBackendUrl(rawValue: string | undefined): string {
   }
 
   if (!import.meta.env.DEV) {
-    throw new Error('VITE_API_BASE_URL is required for production builds.');
+    return DEFAULT_PRODUCTION_BACKEND_URL;
   }
 
   const legacyVoiceUrl = import.meta.env.VITE_VOICE_API_URL?.trim().replace(/\/+$/, '');

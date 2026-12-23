@@ -157,13 +157,3 @@ export default async function handler(request) {
   );
 }
 
-export const config = {
-  path: '/api/demo-auth',
-  method: ['GET', 'POST'],
-  rateLimit: {
-    action: 'rate_limit',
-    aggregateBy: 'ip',
-    windowSize: 900,
-    windowLimit: 10,
-  },
-};

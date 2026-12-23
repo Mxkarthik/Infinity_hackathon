@@ -1,4 +1,4 @@
-import { csrfMatches, readDemoSession } from './demo-auth.mjs';
+import { csrfMatches, readDemoSession } from './demoAuth.mjs';
 
 const STRATEGY_ID = '[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}';
 
@@ -127,13 +127,3 @@ export default async function handler(request) {
   }
 }
 
-export const config = {
-  path: '/api/demo-proxy',
-  method: ['GET', 'POST'],
-  rateLimit: {
-    action: 'rate_limit',
-    aggregateBy: 'ip',
-    windowSize: 60,
-    windowLimit: 120,
-  },
-};
